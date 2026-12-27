@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SUPER CLEAN PRESSING</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <style>
+        :root { 
+            --primary: #0056b3; --success: #2ecc71; --danger: #ef233c; 
+            --warning: #ff9f1c; --dark: #1b2631; --light: #f4f7f9; --white: #ffffff;
+            --radius: 20px; --shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+        body { font-family: 'Inter', sans-serif; margin: 0; background-color: var(--light); color: var(--dark); -webkit-tap-highlight-color: transparent; }
+        .hidden { display: none !important; }
+        
+        /* --- UI DESIGN --- */
+        .header { background: var(--white); padding: 20px; text-align: center; border-bottom: 4px solid var(--primary); position: sticky; top: 0; z-index: 1000; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        .logo-main { width: 85px; height: 85px; border-radius: 50%; border: 3px solid var(--primary); object-fit: cover; }
+        .brand-name { font-weight: 900; color: var(--primary); font-size: 24px; margin-top: 10px; text-transform: uppercase; }
+        .official-slogan { font-size: 13px; color: #555; font-style: italic; font-weight: 700; }
+
+        .nav-bar { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 12px; background: var(--white); position: fixed; bottom: 0; width: 100%; border-top: 1px solid #ddd; box-sizing: border-box; z-index: 2000; }
+        .nav-bar button { background: #f1f4f8; border: none; color: #7f8c8d; font-weight: 800; font-size: 7px; padding: 12px 1px; border-radius: 12px; cursor: pointer; text-transform: uppercase; }
+        .nav-bar button.active { background: var(--primary); color: var(--white); transform: translateY(-5px); box-shadow: 0 5px 15px rgba(0, 86, 179, 0.4); }
+
+        .card { background: var(--white); margin: 15px; padding: 25px; border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid #eee; }
+        h3 { margin-top: 0; font-size: 16px; color: var(--primary); font-weight: 900; text-transform: uppercase; border-bottom: 3px solid var(--light); padding-bottom: 12px; margin-bottom: 20px; }
+        input, select { background: #f1f4f8; border: 2px solid transparent; padding: 16px; border-radius: 15px; margin-bottom: 12px; width: 100%; box-sizing: border-box; font-size: 15px; outline: none; transition: 0.3s; }
+        input:focus { border-color: var(--primary); background: var(--white); }
+        .btn-main { background: var(--primary); color: var(--white); border: none; padding: 20px; border-radius: 18px; font-weight: 900; width: 100%; cursor: pointer; text-transform: uppercase; }
+        
+        .item-row { display: flex; justify-content: space-between; align-items: center; padding: 15px; background: #f8f9fa; border-radius: 15px; margin-bottom: 8px; border-left: 6px solid var(--primary); font-size: 14px; }
+        .solde-badge { background: var(--danger); color: white; padding: 6px 12px; border-radius: 10px; font-size: 12px; font-weight: 900; display: inline-block; }
+        .status-pill { padding: 4px 10px; border-radius: 50px; font-size: 10px; font-weight: 900; text-transform: uppercase; }
+        .pill-active { background: #dcfce7; color: #166534; }
+        .pill-blocked { background: #fee2e2; color: #991b1b; }
+
+        .sync-tag { position: fixed; top: 10px; right: 10px; font-size: 9px; padding: 5px 10px; border-radius: 10px; z-index: 3000; font-weight: bold; }
+        .online { background: var(--success); color: white; }
+        .offline { background: var(--danger); color: white; }
+
+        @media print { body * { visibility: hidden; } #ticket-print, #ticket-print * { visibility: visible; } #ticket-print { display: block !important; position: absolute; left: 0; top: 0; width: 80mm; } }
+        .nav-bar button { font-size: 8px; }
+        table { width: 100%; font-size: 13px; border-collapse: collapse; } td { padding: 6px 0; border-bottom: 1px solid #eee; } td:last-child { text-align: right; font-weight: 800; }
+        .petit { font-size: 12px; color: #666; } .btn-mini { border: none; background: var(--dark); color: white; padding: 8px 12px; border-radius: 8px; }
+        .sync-tag { top: auto; bottom: 100px; pointer-events: none; }
+    </style>
+</head>
+<body>
+<div id="sync-status" class="sync-tag offline">CE TÉLÉPHONE SEULEMENT</div>
+
+<div id="auth-screen" class="card" style="max-width:400px; margin:40px auto; text-align:center;">
+    <img src="https://i.postimg.cc/kMj5ffyz/Whats-App-Image-2025-07-02-a-05-55-51-f9e5b9e3.jpg" class="logo-main" alt="">
+    <h2>SUPER CLEAN</h2>
+    <p class="petit">Le bien être de vos vêtements</p>
+    <p id="premier" class="hidden"><b>Première utilisation :</b> créez le compte administrateur.</p>
+    <input id="u-nom" class="hidden" placeholder="Votre nom">
+    <input id="u-login" placeholder="Identifiant" autocapitalize="none">
+    <input type="password" id="u-pass" placeholder="Mot de passe">
+    <button id="btn-login" class="btn-main">CONNEXION</button>
+    <div id="login-error" style="color:var(--danger); margin-top:12px; font-weight:bold;"></div>
+    <details style="margin-top:20px;"><summary class="petit">Adresse Firebase (synchronisation)</summary>
+        <input id="fb-url-config" placeholder="https://votre-projet.firebaseio.com" autocapitalize="none">
+        <button id="btn-url" class="btn-mini">ENREGISTRER</button>
+    </details>
+</div>
+
+<div id="app" class="hidden">
+    <div style="background:var(--dark); color:white; padding:10px 20px; font-size:11px; display:flex; justify-content:space-between; align-items:center;">
+        <span>👤 <b id="u-name-top"></b> (<span id="u-role-top"></span>)</span>
+        <button onclick="location.reload()" style="background:var(--danger); border:none; color:white; padding:6px 12px; border-radius:8px;">SORTIR</button>
+    </div>
+    <div class="header"><div class="brand-name">SUPER CLEAN PRESSING</div><div class="official-slogan">Le bien être de vos vêtements</div></div>
+
+    <div style="padding-bottom:130px;">
+        <div id="section-caisse" class="tab-content">
+            <div class="card">
+                <h3>📥 RÉCEPTION</h3>
+                <input type="number" id="num-ticket" placeholder="N° de facture">
+                <input type="tel" id="tel-client" placeholder="WhatsApp client">
+                <input id="client-nom" placeholder="Nom complet">
+                <label class="petit">Date de retrait</label><input type="date" id="date-retrait">
+                <select id="select-article"></select>
+                <input type="number" id="prix-final" placeholder="Prix ajusté">
+                <button id="btn-ajouter" class="btn-main" style="background:var(--dark);">+ AJOUTER</button>
+            </div>
+            <div id="panier-liste" style="padding:0 15px;"></div>
+            <div class="card">
+                TOTAL : <b id="total-caisse" style="font-size:26px;">0 F</b>
+                <input type="number" id="paye-caisse" placeholder="Avance ou paiement au dépôt">
+                <select id="mode-pay"></select>
+                <div id="reste-caisse" style="text-align:right; font-weight:900;">Reste : 0 F</div>
+                <button id="btn-valider" class="btn-main">VALIDER LE TICKET</button>
+            </div>
+            <div class="card" style="border:2px solid var(--danger);">
+                <h3>💸 DÉPENSE</h3>
+                <select id="achat-categorie"></select>
+                <input id="achat-motif" placeholder="Motif">
+                <input type="number" id="achat-montant" placeholder="Montant">
+                <button id="btn-depense" class="btn-main" style="background:var(--danger);">ENREGISTRER LA DÉPENSE</button>
+            </div>
+        </div>
+        <div id="section-atelier" class="tab-content hidden"><h3 style="margin:20px;">👕 ZONE TECHNIQUE</h3><div id="atelier-liste"></div></div>
+        <div id="section-rapport" class="tab-content hidden">
+            <div class="card"><h3>📊 JOURNÉE</h3><input type="date" id="rap-jour"><div id="rapport-details"></div>
+                <button id="btn-wa" class="btn-main" style="background:#25D366; margin-top:15px;">📲 ENVOYER AU PATRON</button></div>
+        </div>
+        <div id="section-bord" class="tab-content hidden">
+            <div class="card"><h3>📈 TABLEAU DE BORD</h3><input type="month" id="bord-mois"><div id="perf-display"></div></div>
+        </div>
+        <div id="section-impayes" class="tab-content hidden"><div class="card"><h3>⏳ IMPAYÉS</h3><div id="impayes-liste"></div></div></div>
+        <div id="section-stocks" class="tab-content hidden">
+            <div class="card"><h3>🧼 PRODUITS</h3><div id="stock-display"></div>
+                <div id="admin-stock-control"><select id="upd-stock-item"></select>
+                    <input type="number" id="upd-stock-qte" placeholder="Quantité ajoutée (ou retirée avec -)">
+                    <button id="btn-stock" class="btn-main" style="background:var(--warning); color:black;">AJUSTER</button></div></div>
+        </div>
+        <div id="section-logs" class="tab-content hidden"><div class="card"><h3>📜 JOURNAL</h3><div id="logs-container" class="petit"></div></div></div>
+        <div id="section-admin" class="tab-content hidden">
+            <div class="card"><h3>👑 PERSONNEL</h3><div id="staff-list"></div><hr>
+                <input id="ns-nom" placeholder="Nom complet"><input id="ns-log" placeholder="Identifiant" autocapitalize="none">
+                <input type="password" id="ns-pass" placeholder="Mot de passe (6 caractères minimum)">
+                <select id="ns-role"><option>Caissière</option><option value="Zone Technique">Laveur</option><option>Coordonnateur</option><option value="ADMIN">Administrateur général</option></select>
+                <button id="btn-employe" class="btn-main" style="background:var(--success);">CRÉER LE COMPTE</button></div>
+            <div class="card"><h3>✨ TARIFS</h3><input id="new-art-cat" placeholder="Catégorie"><input id="new-art-nom" placeholder="Désignation">
+                <input type="number" id="new-art-prix" placeholder="Prix"><button id="btn-article" class="btn-main">AJOUTER OU MODIFIER</button></div>
+        </div>
+    </div>
+    <nav class="nav-bar" id="main-nav"></nav>
+</div>
+
+<script src="logic.js"></script>
+<script>
+const GRILLE_OFFICIELLE = {
+    "LES HAUTS": { "T-Shirt": 500, "Chemise": 500, "Polo": 500, "Pull Over": 700, "Blouson": 1500, "Démembré": 300, "Veste 2 pièces": 1500, "Veste 3 pièces": 2000, "Pantalon jeans": 500, "Jupe plissée": 1000 },
+    "ENSEMBLES": { "Costume luxe": 2500, "Boubou femme": 1500, "Boubou homme 3P": 2500, "Jogging": 1500, "Pyjama 2P": 1000 },
+    "LES ROBES": { "Robe simple": 1000, "Robe de soirée": 3000, "Kaba court": 1000, "Kaba long": 1500, "Toge": 3500 },
+    "LINGES DE LIT": { "1 Drap": 750, "Ensemble Draps": 2000, "Couverture": 4000, "Couette": 2000 },
+    "VÊTEMENTS ENFANTS": { "Ensemble enfant": 1000, "Robe enfant": 500 },
+    "AMEUBLEMENT / BAIN": { "Rideau lourd": 1500, "Serviette": 1000, "Peignoir": 2000 },
+    "ACCESSOIRES": { "Tennis": 500, "Cravate": 500 }
+};
+</script>
+<script src="app.js"></script>
+</body>
+</html>
