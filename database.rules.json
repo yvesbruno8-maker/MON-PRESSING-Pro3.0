@@ -1,0 +1,33 @@
+{
+ "rules": {
+  "users": {
+   ".read": "auth != null && root.child('users').child(auth.uid).child('actif').val() === true && (root.child('users').child(auth.uid).child('role').val() === 'ADMIN')",
+   "$uid": {
+    ".read": "auth != null && auth.uid === $uid",
+    ".write": "(auth != null && root.child('users').child(auth.uid).child('actif').val() === true && (root.child('users').child(auth.uid).child('role').val() === 'ADMIN')) || (!root.child('users').exists() && auth != null && auth.uid === $uid && newData.child('role').val() === 'ADMIN' && newData.child('actif').val() === true)"
+   }
+  },
+  "orders": {
+   ".read": "auth != null && root.child('users').child(auth.uid).child('actif').val() === true",
+   ".write": "auth != null && root.child('users').child(auth.uid).child('actif').val() === true && (root.child('users').child(auth.uid).child('role').val() === 'ADMIN' || root.child('users').child(auth.uid).child('role').val() === 'Caissière' || root.child('users').child(auth.uid).child('role').val() === 'Zone Technique')"
+  },
+  "achats": {
+   ".read": "auth != null && root.child('users').child(auth.uid).child('actif').val() === true && (root.child('users').child(auth.uid).child('role').val() === 'ADMIN' || root.child('users').child(auth.uid).child('role').val() === 'Caissière' || root.child('users').child(auth.uid).child('role').val() === 'Coordonnateur')",
+   ".write": "auth != null && root.child('users').child(auth.uid).child('actif').val() === true && (root.child('users').child(auth.uid).child('role').val() === 'ADMIN' || root.child('users').child(auth.uid).child('role').val() === 'Caissière')"
+  },
+  "stocks": {
+   ".read": "auth != null && root.child('users').child(auth.uid).child('actif').val() === true",
+   ".write": "auth != null && root.child('users').child(auth.uid).child('actif').val() === true && (root.child('users').child(auth.uid).child('role').val() === 'ADMIN')"
+  },
+  "GRILLE": {
+   ".read": "auth != null && root.child('users').child(auth.uid).child('actif').val() === true",
+   ".write": "auth != null && root.child('users').child(auth.uid).child('actif').val() === true && (root.child('users').child(auth.uid).child('role').val() === 'ADMIN')"
+  },
+  "logs": {
+   ".read": "auth != null && root.child('users').child(auth.uid).child('actif').val() === true && (root.child('users').child(auth.uid).child('role').val() === 'ADMIN' || root.child('users').child(auth.uid).child('role').val() === 'Coordonnateur')",
+   "$id": {
+    ".write": "auth != null && root.child('users').child(auth.uid).child('actif').val() === true && !data.exists()"
+   }
+  }
+ }
+}

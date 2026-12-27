@@ -16,88 +16,99 @@ const ONGLETS = [
   ['admin', '👑 ADMIN', ['ADMIN']]
 ];
 
-let data = { orders: [], staff: [], achats: [], logs: [], stocks: null, GRILLE: null };
-let currentUser = null, panier = [], db = null, connecte = false, pret = false;
-const CLOUD_URL = localStorage.getItem('sc_fb_url_v55') || '';
+let data = { orders: [], users: {}, achats: [], logs: [], stocks: null, GRILLE: null };
+let currentUser = null, panier = [], db = null, connecte = false, monUid = null, installation = false;
+/* Ces identifiants sont publics par nature : la protection vient des règles (database.rules.json). */
+const CONFIG = {
+  apiKey: 'AIzaSyCk8J1YK7wzxV2HrL_W03JsLmFhJ1CLbgg',
+  authDomain: 'super-clean-pressing-21f21.firebaseapp.com',
+  databaseURL: 'https://super-clean-pressing-21f21-default-rtdb.firebaseio.com',
+  projectId: 'super-clean-pressing-21f21',
+  appId: '1:309200018722:web:80ec62fb73a1afc50ed97b'
+};
+const courriel = login => `${login}@superclean.local`;
+const personnel = () => Object.entries(data.users || {}).map(([uid, u]) => ({ uid, ...u }));
 const STOCKS_DEPART = [{ id: 'savon', nom: 'Savon', qte: 100, unite: 'L' }, { id: 'housses', nom: 'Housses', qte: 500, unite: 'pcs' }];
 const grille = () => data.GRILLE || GRILLE_OFFICIELLE;
 const stocks = () => data.stocks ? SC.liste(data.stocks) : STOCKS_DEPART;
 
 /* ---------- Enregistrement ----------
-   Chaque écriture repart de la valeur en ligne (transaction) : deux téléphones ne s'écrasent plus. */
+   Chaque écriture repart de la valeur en ligne (transaction) : deux téléphones ne s'écrasent pas. */
 async function modifier(cle, fn) {
-  if (db) {
-    if (!connecte) { alert('Pas de connexion : rien n’a été enregistré. Réessayez.'); return false; }
-    try {
-      const r = await db.ref(cle).transaction(v => fn(v));
-      return r.committed;
-    } catch (e) { alert('Enregistrement refusé : ' + e.message); return false; }
-  }
-  const v = fn(data[cle]);
-  if (v === undefined) return false;
-  data[cle] = v;
-  localStorage.setItem('sc_local', JSON.stringify(data));
-  rafraichir();
-  return true;
+  if (!connecte) { alert('Pas de connexion : rien n’a été enregistré. Réessayez.'); return false; }
+  try { return (await db.ref(cle).transaction(v => fn(v))).committed; }
+  catch (e) { alert('Enregistrement refusé : ' + e.message); return false; }
 }
-const journal = texte => modifier('logs', v => [{ quand: new Date().toLocaleString('fr-FR'), qui: currentUser.nom, texte }, ...SC.liste(v)].slice(0, 300));
+async function journal(texte) {
+  try { await db.ref('logs').push({ ts: Date.now(), quand: new Date().toLocaleString('fr-FR'), qui: currentUser.nom, texte }); } catch (e) { console.warn(e); }
+}
 const modifierTicket = (id, fn) => modifier('orders', v => {
   const l = SC.liste(v), c = l.find(x => String(x.id) === String(id));
   if (!c || fn(c) === false) return; // annule si le ticket a changé
   return l;
 });
+const erreur = t => { $('login-error').textContent = t; };
 
+/* ---------- Comptes (Firebase Authentication) ---------- */
 function demarrer() {
-  if (CLOUD_URL) {
-    try {
-      firebase.initializeApp({ databaseURL: CLOUD_URL });
-      db = firebase.database();
-      db.ref('.info/connected').on('value', s => {
-        connecte = !!s.val();
-        $('sync-status').className = 'sync-tag ' + (connecte ? 'online' : 'offline');
-        $('sync-status').textContent = connecte ? 'SYNCHRO : LIVE' : 'HORS LIGNE';
-      });
-      db.ref('/').on('value', s => { data = { orders: [], staff: [], achats: [], logs: [], stocks: null, GRILLE: null, ...s.val() }; pret = true; ecranConnexion(); rafraichir(); },
-        e => { $('login-error').textContent = 'Accès refusé par Firebase : ' + e.message; });
-    } catch (e) { $('login-error').textContent = 'Adresse Firebase incorrecte ou service injoignable.'; }
-  } else {
-    data = { ...data, ...JSON.parse(localStorage.getItem('sc_local') || '{}') };
-    pret = true;
+  try {
+    firebase.initializeApp(CONFIG);
+    db = firebase.database();
+    db.ref('.info/connected').on('value', s => {
+      connecte = !!s.val();
+      $('sync-status').className = 'sync-tag ' + (connecte ? 'online' : 'offline');
+      $('sync-status').textContent = connecte ? 'SYNCHRO : LIVE' : 'HORS LIGNE';
+    });
+    firebase.auth().onAuthStateChanged(u => { if (u && !installation) suivreProfil(u.uid); });
+  } catch (e) { erreur('Service injoignable. Vérifiez Internet puis rechargez la page.'); }
+}
+function suivreProfil(uid) {
+  if (monUid === uid) return;
+  monUid = uid;
+  db.ref('users/' + uid).on('value', s => {
+    const p = s.val();
+    if (currentUser) { // compte bloqué ou rôle changé : on ferme
+      if (!p || !p.actif || p.role !== currentUser.role) sortir();
+      return;
+    }
+    if (!p) return refuser('Ce compte n’est pas autorisé.');
+    if (!p.actif) return refuser('COMPTE BLOQUÉ !');
+    ouvrir({ uid, ...p });
+  }, () => refuser('Accès refusé. Les nouvelles règles sont-elles publiées ?'));
+}
+async function refuser(texte) {
+  db.ref('users/' + monUid).off(); monUid = null; erreur(texte);
+  await firebase.auth().signOut();
+}
+async function sortir() { await firebase.auth().signOut(); location.reload(); }
+/* Crée le compte, ou le reprend s'il existe déjà avec le même mot de passe. */
+async function creerAcces(auth, login, pass) {
+  try { return (await auth.createUserWithEmailAndPassword(courriel(login), pass)).user.uid; }
+  catch (e) {
+    if (e.code !== 'auth/email-already-in-use') throw e;
+    return (await auth.signInWithEmailAndPassword(courriel(login), pass)).user.uid;
   }
-  ecranConnexion();
 }
-
-/* ---------- Comptes ---------- */
-async function empreinte(login, pass) {
-  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(login + '|' + pass));
-  return Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
-}
-const aucunAdmin = () => !SC.liste(data.staff).some(s => s.role === 'ADMIN' && (s.hash || (s.pass && s.pass !== '0000')));
-function ecranConnexion() {
-  if (currentUser) return;
-  const premier = pret && aucunAdmin();
-  $('premier').classList.toggle('hidden', !premier);
-  $('u-nom').classList.toggle('hidden', !premier);
-  $('btn-login').textContent = !pret ? 'CHARGEMENT…' : premier ? 'CRÉER MON COMPTE' : 'CONNEXION';
-}
+const saisieValide = (login, pass) => /^[a-z0-9._-]{3,30}$/.test(login) && pass.length >= 6;
+const REGLE_SAISIE = 'Identifiant : 3 lettres ou chiffres minimum, sans espace ni accent. Mot de passe : 6 caractères minimum.';
 async function connexion() {
-  if (!pret) return;
-  const login = $('u-login').value.trim(), pass = $('u-pass').value, err = t => { $('login-error').textContent = t; };
-  if (!login || !pass) return err('Remplissez tous les champs.');
-  const hash = await empreinte(login, pass);
-  if (aucunAdmin()) {
-    const nom = $('u-nom').value.trim();
-    if (!nom || pass.length < 6) return err('Nom obligatoire, mot de passe de 6 caractères minimum.');
-    const compte = { nom, login, hash, role: 'ADMIN', actif: true };
-    // l'ancien compte "admin / 0000" et les doublons d'identifiant disparaissent
-    if (!await modifier('staff', v => [compte, ...SC.liste(v).filter(s => s.login !== login && s.pass !== '0000')])) return;
-    return ouvrir(compte);
-  }
-  const u = SC.liste(data.staff).find(s => s.login === login && (s.hash === hash || (!s.hash && s.pass === pass && pass !== '0000')));
-  if (!u) return err('Identifiants incorrects.');
-  if (!u.actif) return err('COMPTE BLOQUÉ !');
-  if (!u.hash) await modifier('staff', v => SC.liste(v).map(s => s.login === login ? { nom: s.nom, login, hash, role: s.role, actif: s.actif } : s));
-  ouvrir(u);
+  const login = $('u-login').value.trim().toLowerCase(), pass = $('u-pass').value, nom = $('u-nom').value.trim();
+  erreur('');
+  if (!saisieValide(login, pass)) return erreur(REGLE_SAISIE);
+  try {
+    if (!$('premier').checked) {
+      const u = (await firebase.auth().signInWithEmailAndPassword(courriel(login), pass)).user;
+      return suivreProfil(u.uid);
+    }
+    if (!nom) return erreur('Écrivez votre nom.');
+    installation = true;
+    const uid = await creerAcces(firebase.auth(), login, pass);
+    try { await db.ref('users/' + uid).set({ nom, login, role: 'ADMIN', actif: true }); }
+    catch (e) { await firebase.auth().signOut(); return erreur('Refusé : un administrateur existe déjà, ou les règles ne sont pas publiées.'); }
+    suivreProfil(uid);
+  } catch (e) {
+    erreur(e.code === 'auth/network-request-failed' ? 'Pas de connexion Internet.' : 'Identifiants incorrects.');
+  } finally { installation = false; }
 }
 function ouvrir(u) {
   currentUser = u;
@@ -109,6 +120,12 @@ function ouvrir(u) {
   $('rap-jour').value = SC.jour(Date.now()); $('bord-mois').value = SC.jour(Date.now()).slice(0, 7);
   initListes(); rafraichir();
   if (miens.length) tab(miens[0][0]);
+  const cles = ['orders', 'stocks', 'GRILLE'];
+  if (u.role !== 'Zone Technique') cles.push('achats');
+  if (['ADMIN', 'Coordonnateur'].includes(u.role)) cles.push('logs');
+  if (u.role === 'ADMIN') cles.push('users');
+  cles.forEach(k => db.ref(k).on('value', s => { data[k] = s.val(); if (k === 'GRILLE') initListes(); rafraichir(); },
+    e => alert('Lecture refusée : ' + e.message)));
 }
 function tab(nom) {
   document.querySelectorAll('.tab-content').forEach(t => t.classList.add('hidden'));
@@ -227,9 +244,6 @@ function renderBord() {
 }
 function rafraichir() {
   if (!currentUser) return;
-  // un compte bloqué ou supprimé est déconnecté aussitôt
-  const moi = SC.liste(data.staff).find(s => s.login === currentUser.login);
-  if (!moi || !moi.actif || moi.role !== currentUser.role) return location.reload();
   renderAtelier();
   $('stock-display').innerHTML = stocks().map(s => `<div class="item-row"><span>${esc(s.nom)}</span> <b>${Number(s.qte)} ${esc(s.unite)}</b></div>`).join('');
   $('upd-stock-item').innerHTML = stocks().map(s => `<option value="${esc(s.id)}">${esc(s.nom)}</option>`).join('');
@@ -237,23 +251,32 @@ function rafraichir() {
   $('rapport-details').innerHTML = table(texteRapport().lignes);
   renderBord();
   $('impayes-liste').innerHTML = SC.impayes(data.orders).map(c => `<div class="item-row"><span><b>${Number(c.id)}</b> ${esc(c.client)}<br>${F(SC.reste(c))}</span><span>${boutons(c)}</span></div>`).join('') || '<p>Aucun impayé.</p>';
-  $('logs-container').innerHTML = SC.liste(data.logs).map(l => `<div class="item-row">${esc(l.quand || l.date || '')} · ${esc(l.qui || l.user || '')} : ${esc(l.texte || l.action || '')}</div>`).join('');
-  $('staff-list').innerHTML = SC.liste(data.staff).map((s, i) => `<div class="item-row"><span><b>${esc(s.nom)}</b> (${esc(ROLES[s.role] || s.role)}) <span class="status-pill ${s.actif ? 'pill-active' : 'pill-blocked'}">${s.actif ? 'Actif' : 'Bloqué'}</span></span> ${s.login !== currentUser.login ? `<button class="btn-mini" onclick="basculer(${i})">${s.actif ? 'BLOQUER' : 'ACTIVER'}</button>` : ''}</div>`).join('');
+  $('logs-container').innerHTML = SC.liste(data.logs).sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 300).map(l => `<div class="item-row">${esc(l.quand || l.date || '')} · ${esc(l.qui || l.user || '')} : ${esc(l.texte || l.action || '')}</div>`).join('');
+  $('staff-list').innerHTML = personnel().map(s => `<div class="item-row"><span><b>${esc(s.nom)}</b> (${esc(ROLES[s.role] || s.role)}) <span class="status-pill ${s.actif ? 'pill-active' : 'pill-blocked'}">${s.actif ? 'Actif' : 'Bloqué'}</span></span> ${s.login !== currentUser.login ? `<button class="btn-mini" onclick="basculer('${esc(s.uid)}')">${s.actif ? 'BLOQUER' : 'ACTIVER'}</button>` : ''}</div>`).join('');
 }
 
 /* ---------- Administration ---------- */
-async function basculer(i) {
-  const login = SC.liste(data.staff)[i].login;
-  if (await modifier('staff', v => SC.liste(v).map(s => s.login === login ? { ...s, actif: !s.actif } : s))) await journal('Accès modifié : ' + login);
+async function basculer(uid) {
+  const s = personnel().find(x => x.uid === uid);
+  try { await db.ref('users/' + uid).set({ nom: s.nom, login: s.login, role: s.role, actif: !s.actif }); }
+  catch (e) { return alert('Refusé : ' + e.message); }
+  await journal('Accès modifié : ' + s.login);
 }
 async function ajouterEmploye() {
-  const nom = $('ns-nom').value.trim(), login = $('ns-log').value.trim(), pass = $('ns-pass').value, role = $('ns-role').value;
-  if (!nom || !login || pass.length < 6) return alert('Nom, identifiant et mot de passe (6 caractères minimum).');
-  if (SC.liste(data.staff).some(s => s.login === login)) return alert('Identifiant déjà utilisé.');
-  const hash = await empreinte(login, pass);
-  if (!await modifier('staff', v => [...SC.liste(v), { nom, login, hash, role, actif: true }])) return;
+  const nom = $('ns-nom').value.trim(), login = $('ns-log').value.trim().toLowerCase(), pass = $('ns-pass').value, role = $('ns-role').value;
+  if (!nom || !saisieValide(login, pass)) return alert('Écrivez le nom. ' + REGLE_SAISIE);
+  if (personnel().some(s => s.login === login)) return alert('Identifiant déjà utilisé.');
+  // seconde instance : créer un employé ne déconnecte pas l'administrateur
+  const second = firebase.apps.find(a => a.name === 'creation') || firebase.initializeApp(CONFIG, 'creation');
+  try {
+    await second.auth().setPersistence('none');
+    const uid = await creerAcces(second.auth(), login, pass);
+    await db.ref('users/' + uid).set({ nom, login, role, actif: true });
+    await second.auth().signOut();
+  } catch (e) { return alert('Compte non créé. Essayez un autre identifiant. (' + e.message + ')'); }
   ['ns-nom', 'ns-log', 'ns-pass'].forEach(i => { $(i).value = ''; });
   await journal('Compte créé : ' + login);
+  alert('Compte créé : ' + login);
 }
 async function ajouterArticle() {
   const c = $('new-art-cat').value.trim().toUpperCase(), n = $('new-art-nom').value.trim(), p = Number($('new-art-prix').value);
@@ -268,8 +291,7 @@ async function majStock() {
 }
 
 $('btn-login').onclick = () => unique(connexion);
-$('btn-url').onclick = () => { const u = $('fb-url-config').value.trim(); u ? localStorage.setItem('sc_fb_url_v55', u) : localStorage.removeItem('sc_fb_url_v55'); location.reload(); };
-$('fb-url-config').value = CLOUD_URL;
+$('premier').onchange = () => { $('u-nom').classList.toggle('hidden', !$('premier').checked); $('btn-login').textContent = $('premier').checked ? 'CRÉER MON COMPTE' : 'CONNEXION'; };
 $('btn-ajouter').onclick = ajouterAuPanier;
 $('select-article').onchange = () => { $('prix-final').value = $('select-article').value; };
 $('paye-caisse').oninput = renderPanier;

@@ -6,6 +6,7 @@
     <title>SUPER CLEAN PRESSING</title>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
     <style>
         :root { 
             --primary: #0056b3; --success: #2ecc71; --danger: #ef233c; 
@@ -49,28 +50,24 @@
     </style>
 </head>
 <body>
-<div id="sync-status" class="sync-tag offline">CE TÉLÉPHONE SEULEMENT</div>
+<div id="sync-status" class="sync-tag offline">HORS LIGNE</div>
 
 <div id="auth-screen" class="card" style="max-width:400px; margin:40px auto; text-align:center;">
     <img src="https://i.postimg.cc/kMj5ffyz/Whats-App-Image-2025-07-02-a-05-55-51-f9e5b9e3.jpg" class="logo-main" alt="">
     <h2>SUPER CLEAN</h2>
     <p class="petit">Le bien être de vos vêtements</p>
-    <p id="premier" class="hidden"><b>Première utilisation :</b> créez le compte administrateur.</p>
     <input id="u-nom" class="hidden" placeholder="Votre nom">
     <input id="u-login" placeholder="Identifiant" autocapitalize="none">
     <input type="password" id="u-pass" placeholder="Mot de passe">
     <button id="btn-login" class="btn-main">CONNEXION</button>
     <div id="login-error" style="color:var(--danger); margin-top:12px; font-weight:bold;"></div>
-    <details style="margin-top:20px;"><summary class="petit">Adresse Firebase (synchronisation)</summary>
-        <input id="fb-url-config" placeholder="https://votre-projet.firebaseio.com" autocapitalize="none">
-        <button id="btn-url" class="btn-mini">ENREGISTRER</button>
-    </details>
+    <label class="petit" style="display:block; margin-top:20px;"><input type="checkbox" id="premier" style="width:auto;"> Première installation (créer l'administrateur)</label>
 </div>
 
 <div id="app" class="hidden">
     <div style="background:var(--dark); color:white; padding:10px 20px; font-size:11px; display:flex; justify-content:space-between; align-items:center;">
         <span>👤 <b id="u-name-top"></b> (<span id="u-role-top"></span>)</span>
-        <button onclick="location.reload()" style="background:var(--danger); border:none; color:white; padding:6px 12px; border-radius:8px;">SORTIR</button>
+        <button onclick="sortir()" style="background:var(--danger); border:none; color:white; padding:6px 12px; border-radius:8px;">SORTIR</button>
     </div>
     <div class="header"><div class="brand-name">SUPER CLEAN PRESSING</div><div class="official-slogan">Le bien être de vos vêtements</div></div>
 
