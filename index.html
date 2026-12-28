@@ -138,7 +138,18 @@
 
 <script src="logic.js?v=2"></script>
 <script>
+/* Fiche « Grille tarifaire prestations ». "1000-1500" : fourchette, la caissière saisit le prix. */
 const GRILLE_OFFICIELLE = {
+    "LES HAUTS": { "T-Shirt": 500, "Chemise": 500, "Polo": 500, "Pull Over": 700, "Blouson": "1000-1500", "Démembré": 300, "Veste 2 pièces": 1500, "Veste 3 pièces": 2000, "Pantalon simple": 500, "Pantalon jogging": 500, "Pantalon jeans": 500, "Short": 500, "Jupe simple": 500, "Jupe plissée": 1000 },
+    "ENSEMBLES": { "Costume simple": 2000, "Costume de luxe": 2500, "Boubou femme": 1500, "Boubou homme 2 pièces": 1500, "Boubou homme 3 pièces": 2500, "Pyjama 2 pièces": 1000, "Jogging": 1500 },
+    "LES ROBES": { "Robe simple": "500-1000", "Robe de soirée": 3000, "Kaba court": 1000, "Kaba long": 1500, "Toges (Robes des magistrats, avocats, enseignants etc)": 3500 },
+    "LINGES DE LIT": { "1 Drap": 750, "Ensemble 1 drap+taies": 1500, "Ensemble 2 drap+taies": 2000, "Couvre lit ou Couette": 2000, "Housse de couette": 2500, "Couverture": "3000-4000" },
+    "VÊTEMENTS ENFANTS": { "Ensemble": 1000, "Robe": 500, "Haut": 500, "Bas": 500 },
+    "AMEUBLEMENT": { "Rideau lourd": 1500, "Rideau léger": 1000 },
+    "LINGE DE BAIN": { "Petite Serviette": 500, "Grande Serviette": 1000, "Peignoir": 2000 },
+    "LES ACCESSOIRES": { "Tennis": 500, "Cravate": 500 }
+};
+const ANCIENNE_GRILLE = {
     "LES HAUTS": { "T-Shirt": 500, "Chemise": 500, "Polo": 500, "Pull Over": 700, "Blouson": 1500, "Démembré": 300, "Veste 2 pièces": 1500, "Veste 3 pièces": 2000, "Pantalon jeans": 500, "Jupe plissée": 1000 },
     "ENSEMBLES": { "Costume luxe": 2500, "Boubou femme": 1500, "Boubou homme 3P": 2500, "Jogging": 1500, "Pyjama 2P": 1000 },
     "LES ROBES": { "Robe simple": 1000, "Robe de soirée": 3000, "Kaba court": 1000, "Kaba long": 1500, "Toge": 3500 },
@@ -149,6 +160,6 @@ const GRILLE_OFFICIELLE = {
 };
 </script>
 <script src="photos.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

@@ -30,7 +30,14 @@ const CONFIG = {
 const courriel = login => `${login}@superclean.local`;
 const personnel = () => Object.entries(data.users || {}).map(([uid, u]) => ({ uid, ...u }));
 const STOCKS_DEPART = [{ id: 'savon', nom: 'Savon', qte: 100, unite: 'L' }, { id: 'housses', nom: 'Housses', qte: 500, unite: 'pcs' }];
-const grille = () => data.GRILLE || GRILLE_OFFICIELLE;
+/* Les tarifs saisis par l'administrateur complètent la fiche ; les copies de l'ancienne grille sont ignorées. */
+const grille = () => {
+  const g = JSON.parse(JSON.stringify(GRILLE_OFFICIELLE));
+  Object.entries(data.GRILLE || {}).forEach(([c, arts]) => Object.entries(arts || {}).forEach(([a, p]) => {
+    if (ANCIENNE_GRILLE[c]?.[a] !== p) g[c] = { ...g[c], [a]: p };
+  }));
+  return g;
+};
 const stocks = () => data.stocks ? SC.liste(data.stocks) : STOCKS_DEPART;
 
 /* ---------- Enregistrement ----------
@@ -141,7 +148,7 @@ const options = l => l.map(x => `<option>${esc(x)}</option>`).join('');
 function initListes() {
   $('mode-pay').innerHTML = options(MODES); $('achat-categorie').innerHTML = options(CATEGORIES);
   $('select-article').innerHTML = '<option value="">-- Article --</option>' + Object.entries(grille()).map(([c, arts]) =>
-    `<optgroup label="${esc(c)}">${Object.entries(arts).map(([a, p]) => `<option value="${Number(p)}">${esc(a)}</option>`).join('')}</optgroup>`).join('');
+    `<optgroup label="${esc(c)}">${Object.entries(arts).map(([a, p]) => `<option value="${esc(p)}">${esc(a)}</option>`).join('')}</optgroup>`).join('');
 }
 const totalPanier = () => panier.reduce((s, a) => s + a.prix, 0);
 function renderPanier() {
@@ -152,7 +159,8 @@ function renderPanier() {
 function ajouterAuPanier() {
   const s = $('select-article'), p = Number($('prix-final').value);
   if (!s.value || !(p > 0)) return alert('Choisissez un article et un prix.');
-  panier.push({ uid: Date.now(), nom: s.options[s.selectedIndex].text, prix: p, pret: false });
+  const o = s.options[s.selectedIndex], enfant = o.parentNode.label === 'VÊTEMENTS ENFANTS' ? ' (enfant)' : '';
+  panier.push({ uid: Date.now(), nom: o.text + enfant, prix: p, pret: false });
   s.value = ''; $('prix-final').value = ''; renderPanier();
 }
 let occupe = false; // évite le double appui
@@ -285,7 +293,7 @@ async function ajouterArticle() {
   const c = $('new-art-cat').value.trim().toUpperCase(), n = $('new-art-nom').value.trim(), p = Number($('new-art-prix').value);
   if (!c || !n || !(p > 0)) return alert('Catégorie, désignation et prix.');
   if (/[.#$\/\[\]]/.test(c + n)) return alert('Évitez les signes . # $ / [ ]');
-  if (await modifier('GRILLE', v => { const g = v || JSON.parse(JSON.stringify(GRILLE_OFFICIELLE)); g[c] = { ...g[c], [n]: p }; return g; })) { initListes(); await journal(`Tarif : ${n} = ${F(p)}`); }
+  if (await modifier('GRILLE', v => { const g = v || {}; g[c] = { ...g[c], [n]: p }; return g; })) { initListes(); await journal(`Tarif : ${n} = ${F(p)}`); }
 }
 async function majStock() {
   const id = $('upd-stock-item').value, q = Number($('upd-stock-qte').value);
@@ -296,7 +304,11 @@ async function majStock() {
 $('btn-login').onclick = () => unique(connexion);
 $('premier').onchange = () => { $('u-nom').classList.toggle('hidden', !$('premier').checked); $('btn-login').textContent = $('premier').checked ? 'CRÉER MON COMPTE' : 'CONNEXION'; };
 $('btn-ajouter').onclick = ajouterAuPanier;
-$('select-article').onchange = () => { $('prix-final').value = $('select-article').value; };
+$('select-article').onchange = () => {
+  const [min, max] = $('select-article').value.split('-');
+  $('prix-final').value = max ? '' : min;
+  $('prix-final').placeholder = max ? `Saisir le prix : ${min} à ${max} F` : 'Prix ajusté';
+};
 $('paye-caisse').oninput = renderPanier;
 $('tel-client').onchange = () => { const t = $('tel-client').value.trim(); if (t.length < 8) return; const f = SC.liste(data.orders).find(c => c.tel && c.tel.includes(t)); if (f) $('client-nom').value = f.client; };
 $('btn-valider').onclick = () => unique(validerCommande);
