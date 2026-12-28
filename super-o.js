@@ -15,6 +15,7 @@ const ROLES = { ADMIN: 'Administrateur général', controleur: 'Contrôleur', pr
 const ONGLETS = [
   ['prod', '🏭 PRODUCTION', ['ADMIN', 'controleur', 'producteur']],
   ['ventes', '🛒 VENTES', ['ADMIN', 'commercial']],
+  ['retours', '↩️ RETOURS', ['ADMIN', 'controleur', 'commercial']],
   ['controle', '🔎 CONTRÔLE', ['ADMIN', 'controleur']],
   ['bilan', '📈 BILAN', ['ADMIN', 'controleur']],
   ['comptes', '👑 ADMIN', ['ADMIN']]
@@ -85,10 +86,10 @@ function ouvrir(u) {
   $('v-mode').innerHTML = opt(MODES); $('d-categorie').innerHTML = opt(CATEGORIES);
   $('prod-jour').value = SC.jour(Date.now()); $('bil-mois').value = SC.jour(Date.now()).slice(0, 7);
   if (miens.length) tab(miens[0][0]);
-  const cles = { releves: ['ADMIN', 'controleur', 'producteur'], ventes: ['ADMIN', 'controleur', 'commercial'], tarifs: ['ADMIN', 'controleur', 'commercial'], depenses: ['ADMIN', 'controleur'], inventaires: ['ADMIN', 'controleur'] };
+  const cles = { releves: ['ADMIN', 'controleur', 'producteur'], ventes: ['ADMIN', 'controleur', 'commercial'], tarifs: ['ADMIN', 'controleur', 'commercial'], depenses: ['ADMIN', 'controleur'], inventaires: ['ADMIN', 'controleur'], retours: ['ADMIN', 'controleur', 'commercial'], bareme: ['ADMIN', 'controleur'] };
   Object.keys(cles).filter(k => voit(...cles[k])).forEach(k => db.ref('supero/' + k).on('value', s => { data[k] = s.val(); rafraichir(k); }, e => alert('Lecture refusée : ' + e.message)));
   if (voit('ADMIN')) db.ref('usersO').on('value', s => { data.users = s.val(); rafraichir(); });
-  rafraichir('releves'); rafraichir('tarifs');
+  rafraichir('releves'); rafraichir('tarifs'); rafraichir('bareme');
 }
 function tab(nom) {
   document.querySelectorAll('.tab-content').forEach(t => t.classList.add('hidden'));
@@ -110,7 +111,9 @@ async function enregistrerReleve() {
   const debut = lire('prod-debut'), fin = lire('prod-fin'), gates = lire('prod-gates') || 0;
   if (!jour || debut === null) return alert('Indiquez au moins le jour et le compteur au début.');
   if (fin !== null && (fin < debut || gates < 0 || gates > fin - debut)) return alert('Vérifiez les chiffres : la fin doit dépasser le début.');
-  const r = { debut, gates, agent: moi.nom, ...(fin !== null ? { fin, tsFin: Date.now() } : {}) };
+  const avant = (data.releves || {})[jour];
+  const producteur = moi.role === 'producteur' ? moi.nom : avant?.producteur || avant?.agent || moi.nom;
+  const r = { debut, gates, producteur, agent: moi.nom, ...(fin !== null ? { fin, tsFin: Date.now() } : {}) };
   const ancien = (data.releves || {})[jour];
   if (ancien && ancien.fin === fin && ancien.tsFin) r.tsFin = ancien.tsFin; // correction sans changer la fin
   if (await ecrire(() => db.ref('supero/releves/' + jour).set(r))) alert('Relevé enregistré.');
@@ -166,6 +169,51 @@ async function depenser() {
   $('d-motif').value = ''; $('d-montant').value = ''; alert('Dépense enregistrée.');
 }
 
+/* ---------- Malfaçons ---------- */
+const bareme = () => ({ ...SO.BAREME, ...data.bareme });
+async function signaler() {
+  const sachets = Math.floor(Number($('r-sachets').value)), nature = $('r-nature').value.trim();
+  if (!(sachets > 0) || !nature) return alert('Indiquez le nombre de sachets et le défaut constaté.');
+  const r = { date: SC.jour(Date.now()), ts: Date.now(), sachets, nature, origine: $('r-origine').value,
+    valeur: Math.round(sachets * tarifs().t1 / SO.SACHETS), declarant: moi.nom, statut: 'signalé' };
+  if (!await ecrire(() => db.ref('supero/retours').push(r))) return;
+  $('r-sachets').value = ''; $('r-nature').value = ''; alert('Retour signalé. Il reste à le vérifier.');
+}
+async function verifier(id, accepte) {
+  const r = data.retours[id];
+  let responsable = '';
+  if (accepte) {
+    responsable = prompt('Responsable, après vérification (laisser vide si indéterminé) :', '');
+    if (responsable === null) return;
+  } else if (!confirm('Rejeter ce retour ?')) return;
+  await ecrire(() => db.ref('supero/retours/' + id).set({ ...r, statut: accepte ? 'vérifié' : 'rejeté', responsable: responsable.trim(), verificateur: moi.nom }));
+}
+function renderRetours() {
+  const l = Object.entries(data.retours || {}).sort((a, b) => b[1].ts - a[1].ts).slice(0, 20);
+  $('r-liste').innerHTML = l.map(([id, r]) => `<div class="item-row"><span><b>${Number(r.sachets)} sachets</b> · ${F(r.valeur)}<br>${esc(r.date)} · ${esc(r.nature)} (${esc(r.origine)})<br>${esc(r.statut)}${r.responsable ? ' · ' + esc(r.responsable) : ''}</span>${r.statut === 'signalé' && voit('ADMIN', 'controleur') ? `<span><button class="btn-mini" data-id="${esc(id)}" data-ok="1">VÉRIFIÉ</button> <button class="btn-mini" data-id="${esc(id)}">REJETER</button></span>` : ''}</div>`).join('') || '<p>Aucun retour.</p>';
+  $('r-liste').querySelectorAll('button').forEach(b => { b.onclick = unique(() => verifier(b.dataset.id, !!b.dataset.ok)); });
+}
+
+/* ---------- Barème et salaires ---------- */
+const CHAMPS = { prod: 'Production et emballage', elec: 'Électricité', transport: 'Transport / distribution', base: 'Salaire de base du personnel',
+  d1: 'Prime distributeur : moins de 100 ballots', d2: 'Prime distributeur : 100 à 299', d3: 'Prime distributeur : dès 300',
+  p1: 'Prime producteur : moins de 100', p2: 'Prime producteur : 100 à 299', p3: 'Prime producteur : dès 300' };
+function montrerBareme() {
+  $('bareme-champs').innerHTML = Object.entries(CHAMPS).map(([k, t]) => `<label class="petit">${t}</label><input type="number" id="b-${k}" value="${Number(bareme()[k])}">`).join('');
+}
+async function changerBareme() {
+  const b = Object.fromEntries(Object.keys(CHAMPS).map(k => [k, Number($('b-' + k).value)]));
+  if (Object.values(b).some(x => !(x >= 0))) return alert('Vérifiez les montants.');
+  if (await ecrire(() => db.ref('supero/bareme').set(b))) alert('Barème enregistré.');
+}
+function renderSalaires(m) {
+  const p = SO.paie(data.releves, data.ventes, data.retours, m, bareme());
+  const primes = (titre, l) => `<p class="petit">${titre}</p>` + table(l.map(x => [`${x.nom} : ${x.ballots} × ${x.taux} F`, F(x.prime)]));
+  return primes('Primes distributeur', p.distributeurs) + primes('Primes producteur', p.producteurs)
+    + '<p class="petit">Selon votre modèle (ballots vendus)</p>' + table([['Ventes facturées', F(p.facture)], ['Production et emballage', F(p.production)], ['Électricité', F(p.electricite)], ['Transport', F(p.transport)],
+      ['Salaire de base du personnel', F(p.base)], ['Primes distributeur', F(p.primesDistribution)], ['Primes producteur', F(p.primesProduction)], ['Pertes (malfaçons vérifiées)', F(p.pertes)], ['Bénéfice selon le modèle', F(p.benefice)]]);
+}
+
 /* ---------- Affichage ---------- */
 function rafraichir(cle) {
   if (!moi) return;
@@ -175,6 +223,8 @@ function rafraichir(cle) {
   if (voit('ADMIN', 'commercial')) $('v-credits').innerHTML = Object.entries(data.ventes || {}).filter(([, v]) => SC.reste(v)).map(([id, v]) =>
     `<div class="item-row"><span><b>${esc(v.client)}</b> (${Number(v.ballots)} ballots)<br>${F(SC.reste(v))}</span><button class="btn-mini" data-id="${esc(id)}">ENCAISSER</button></div>`).join('') || '<p>Aucun crédit.</p>';
   $('v-credits').querySelectorAll('button').forEach(b => { b.onclick = unique(() => encaisser(b.dataset.id)); });
+  if (voit('ADMIN', 'controleur', 'commercial')) renderRetours();
+  if (cle === 'bareme' && voit('ADMIN')) montrerBareme();
   if (voit('ADMIN', 'controleur')) { renderControle(); renderBilan(); }
   if (voit('ADMIN')) {
     $('staff-list').innerHTML = Object.entries(data.users || {}).map(([uid, s]) => `<div class="item-row"><span><b>${esc(s.nom)}</b> (${esc(ROLES[s.role] || s.role)}) <span class="status-pill ${s.actif ? 'pill-active' : 'pill-blocked'}">${s.actif ? 'Actif' : 'Bloqué'}</span></span><button class="btn-mini" data-id="${esc(uid)}">${s.actif ? 'BLOQUER' : 'ACTIVER'}</button></div>`).join('');
@@ -195,7 +245,7 @@ function renderBilan() {
   $('bil-details').innerHTML = table([['Sachets produits', somme(SO.bons)], ['Soit', enBallots(somme(SO.bons))], ['Sachets gâtés', somme(x => x.gates || 0)],
     ['Ballots vendus', duMois.reduce((s, v) => s + v.ballots, 0)], ['Facturé', F(b.facture)], ['Encaissé', F(b.encaisse)], ['Dépenses', F(b.depenses)], ['Bénéfice', F(b.benefice)],
     ['Crédits à encaisser (total)', F(SC.impayes(ventes).reduce((s, v) => s + SC.reste(v), 0))]])
-    + '<p class="petit">Dépenses par catégorie</p>' + table(Object.entries(b.parCategorie).map(([k, v]) => [k, F(v)]));
+    + '<p class="petit">Dépenses par catégorie</p>' + table(Object.entries(b.parCategorie).map(([k, v]) => [k, F(v)])) + renderSalaires(m);
 }
 
 /* ---------- Administration ---------- */
@@ -232,4 +282,6 @@ $('btn-dep').onclick = unique(depenser);
 $('bil-mois').onchange = () => renderBilan();
 $('btn-employe').onclick = unique(creerEmploye);
 $('btn-tarifs').onclick = unique(changerTarifs);
+$('btn-retour').onclick = unique(signaler);
+$('btn-bareme').onclick = unique(changerBareme);
 demarrer();

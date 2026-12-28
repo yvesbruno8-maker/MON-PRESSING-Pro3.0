@@ -64,6 +64,16 @@
     "$id": {
      ".write": "((auth != null && root.child('users').child(auth.uid).child('actif').val() === true && root.child('users').child(auth.uid).child('role').val() === 'ADMIN') || (auth != null && root.child('usersO').child(auth.uid).child('actif').val() === true && (root.child('usersO').child(auth.uid).child('role').val() === 'controleur'))) && !data.exists()"
     }
+   },
+   "bareme": {
+    ".read": "(auth != null && root.child('users').child(auth.uid).child('actif').val() === true && root.child('users').child(auth.uid).child('role').val() === 'ADMIN') || (auth != null && root.child('usersO').child(auth.uid).child('actif').val() === true && (root.child('usersO').child(auth.uid).child('role').val() === 'controleur'))",
+    ".write": "(auth != null && root.child('users').child(auth.uid).child('actif').val() === true && root.child('users').child(auth.uid).child('role').val() === 'ADMIN')"
+   },
+   "retours": {
+    ".read": "(auth != null && root.child('users').child(auth.uid).child('actif').val() === true && root.child('users').child(auth.uid).child('role').val() === 'ADMIN') || (auth != null && root.child('usersO').child(auth.uid).child('actif').val() === true && (root.child('usersO').child(auth.uid).child('role').val() === 'controleur' || root.child('usersO').child(auth.uid).child('role').val() === 'commercial'))",
+    "$id": {
+     ".write": "newData.exists() && (((auth != null && root.child('users').child(auth.uid).child('actif').val() === true && root.child('users').child(auth.uid).child('role').val() === 'ADMIN') || (auth != null && root.child('usersO').child(auth.uid).child('actif').val() === true && (root.child('usersO').child(auth.uid).child('role').val() === 'controleur'))) || (((auth != null && root.child('users').child(auth.uid).child('actif').val() === true && root.child('users').child(auth.uid).child('role').val() === 'ADMIN') || (auth != null && root.child('usersO').child(auth.uid).child('actif').val() === true && (root.child('usersO').child(auth.uid).child('role').val() === 'commercial'))) && !data.exists() && newData.child('statut').val() === 'signalé'))"
+    }
    }
   }
  }

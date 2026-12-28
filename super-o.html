@@ -97,6 +97,14 @@
                 <button id="btn-vente" class="btn-main">VALIDER LA VENTE</button></div>
             <div class="card"><h3>⏳ CRÉDITS</h3><div id="v-credits"></div></div>
         </div>
+        <div id="section-retours" class="tab-content hidden">
+            <div class="card"><h3>↩️ MALFAÇONS</h3>
+                <input type="number" id="r-sachets" placeholder="Nombre de sachets retournés">
+                <input id="r-nature" placeholder="Défaut constaté">
+                <select id="r-origine"><option>Indéterminée</option><option>Production</option><option>Transport / distribution</option></select>
+                <button id="btn-retour" class="btn-main">SIGNALER LE RETOUR</button></div>
+            <div class="card"><h3>📋 RELEVÉ</h3><div id="r-liste"></div></div>
+        </div>
         <div id="section-controle" class="tab-content hidden">
             <div class="card"><h3>🔎 CONTRÔLE</h3><div id="ctl-stock"></div>
                 <input type="number" id="inv-ballots" placeholder="Ballots comptés en magasin">
@@ -120,13 +128,14 @@
                 <label class="petit">5 ballots</label><input type="number" id="t5">
                 <label class="petit">10 ballots + 1</label><input type="number" id="t11">
                 <button id="btn-tarifs" class="btn-main">ENREGISTRER LES TARIFS</button></div>
+            <div class="card"><h3>💰 BARÈME (F par ballot)</h3><div id="bareme-champs"></div><button id="btn-bareme" class="btn-main">ENREGISTRER LE BARÈME</button></div>
         </div>
     </div>
     <nav class="nav-bar" id="main-nav"></nav>
 </div>
 
-<script src="logic.js?v=3"></script>
-<script src="logic-o.js?v=3"></script>
-<script src="super-o.js?v=3"></script>
+<script src="logic.js?v=4"></script>
+<script src="logic-o.js?v=4"></script>
+<script src="super-o.js?v=4"></script>
 </body>
 </html>
