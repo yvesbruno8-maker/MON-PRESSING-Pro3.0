@@ -8,6 +8,7 @@ const ROLES = { 'ADMIN': 'Administrateur général', 'Coordonnateur': 'Coordonna
 const ONGLETS = [
   ['caisse', '📥 CAISSE', ['ADMIN', 'Caissière']],
   ['atelier', '👕 ATELIER', ['ADMIN', 'Coordonnateur', 'Caissière', 'Zone Technique']],
+  ['photos', '📷 PHOTOS', ['ADMIN', 'Coordonnateur', 'Caissière', 'Zone Technique']],
   ['rapport', '📊 JOUR', ['ADMIN', 'Coordonnateur', 'Caissière']],
   ['bord', '📈 BORD', ['ADMIN', 'Coordonnateur']],
   ['impayes', '⏳ DUS', ['ADMIN', 'Coordonnateur', 'Caissière']],
@@ -121,6 +122,7 @@ function ouvrir(u) {
   $('rap-jour').value = SC.jour(Date.now()); $('bord-mois').value = SC.jour(Date.now()).slice(0, 7);
   initListes(); rafraichir();
   if (miens.length) tab(miens[0][0]);
+  Photos.ouvrir({ db, chemin: 'photos', moi: u, roles: ROLES, envoi: u.role !== 'Coordonnateur', suppression: u.role === 'ADMIN', connecte: () => connecte });
   const cles = ['orders', 'stocks', 'GRILLE'];
   if (u.role !== 'Zone Technique') cles.push('achats');
   if (['ADMIN', 'Coordonnateur'].includes(u.role)) cles.push('logs');

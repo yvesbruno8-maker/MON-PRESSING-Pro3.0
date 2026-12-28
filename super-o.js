@@ -16,6 +16,7 @@ const ONGLETS = [
   ['prod', '🏭 PRODUCTION', ['ADMIN', 'controleur', 'producteur']],
   ['ventes', '🛒 VENTES', ['ADMIN', 'commercial']],
   ['retours', '↩️ RETOURS', ['ADMIN', 'controleur', 'commercial']],
+  ['photos', '📷 PHOTOS', ['ADMIN', 'controleur', 'producteur', 'commercial']],
   ['controle', '🔎 CONTRÔLE', ['ADMIN', 'controleur']],
   ['bilan', '📈 BILAN', ['ADMIN', 'controleur']],
   ['comptes', '👑 ADMIN', ['ADMIN']]
@@ -86,6 +87,7 @@ function ouvrir(u) {
   $('v-mode').innerHTML = opt(MODES); $('d-categorie').innerHTML = opt(CATEGORIES);
   $('prod-jour').value = SC.jour(Date.now()); $('bil-mois').value = SC.jour(Date.now()).slice(0, 7);
   if (miens.length) tab(miens[0][0]);
+  Photos.ouvrir({ db, chemin: 'supero/photos', moi: u, roles: ROLES, envoi: true, suppression: u.role === 'ADMIN', connecte: () => connecte });
   const cles = { releves: ['ADMIN', 'controleur', 'producteur'], ventes: ['ADMIN', 'controleur', 'commercial'], tarifs: ['ADMIN', 'controleur', 'commercial'], depenses: ['ADMIN', 'controleur'], inventaires: ['ADMIN', 'controleur'], retours: ['ADMIN', 'controleur', 'commercial'], bareme: ['ADMIN', 'controleur'] };
   Object.keys(cles).filter(k => voit(...cles[k])).forEach(k => db.ref('supero/' + k).on('value', s => { data[k] = s.val(); rafraichir(k); }, e => alert('Lecture refusée : ' + e.message)));
   if (voit('ADMIN')) db.ref('usersO').on('value', s => { data.users = s.val(); rafraichir(); });
