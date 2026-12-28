@@ -117,6 +117,7 @@ function ouvrir(u) {
   const miens = ONGLETS.filter(o => o[2].includes(u.role));
   $('main-nav').innerHTML = miens.map(o => `<button id="btn-${o[0]}" onclick="tab('${o[0]}')">${o[1]}</button>`).join('');
   $('admin-stock-control').classList.toggle('hidden', u.role !== 'ADMIN');
+  $('lien-supero').classList.toggle('hidden', u.role !== 'ADMIN');
   $('rap-jour').value = SC.jour(Date.now()); $('bord-mois').value = SC.jour(Date.now()).slice(0, 7);
   initListes(); rafraichir();
   if (miens.length) tab(miens[0][0]);

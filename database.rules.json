@@ -28,6 +28,43 @@
    "$id": {
     ".write": "auth != null && root.child('users').child(auth.uid).child('actif').val() === true && !data.exists()"
    }
+  },
+  "usersO": {
+   ".read": "(auth != null && root.child('users').child(auth.uid).child('actif').val() === true && root.child('users').child(auth.uid).child('role').val() === 'ADMIN')",
+   "$uid": {
+    ".read": "auth != null && auth.uid === $uid",
+    ".write": "(auth != null && root.child('users').child(auth.uid).child('actif').val() === true && root.child('users').child(auth.uid).child('role').val() === 'ADMIN')"
+   }
+  },
+  "supero": {
+   "tarifs": {
+    ".read": "(auth != null && root.child('users').child(auth.uid).child('actif').val() === true && root.child('users').child(auth.uid).child('role').val() === 'ADMIN') || (auth != null && root.child('usersO').child(auth.uid).child('actif').val() === true && (root.child('usersO').child(auth.uid).child('role').val() === 'controleur' || root.child('usersO').child(auth.uid).child('role').val() === 'commercial'))",
+    ".write": "(auth != null && root.child('users').child(auth.uid).child('actif').val() === true && root.child('users').child(auth.uid).child('role').val() === 'ADMIN')"
+   },
+   "releves": {
+    ".read": "(auth != null && root.child('users').child(auth.uid).child('actif').val() === true && root.child('users').child(auth.uid).child('role').val() === 'ADMIN') || (auth != null && root.child('usersO').child(auth.uid).child('actif').val() === true && (root.child('usersO').child(auth.uid).child('role').val() === 'controleur' || root.child('usersO').child(auth.uid).child('role').val() === 'producteur'))",
+    "$jour": {
+     ".write": "((auth != null && root.child('users').child(auth.uid).child('actif').val() === true && root.child('users').child(auth.uid).child('role').val() === 'ADMIN') || (auth != null && root.child('usersO').child(auth.uid).child('actif').val() === true && (root.child('usersO').child(auth.uid).child('role').val() === 'controleur' || root.child('usersO').child(auth.uid).child('role').val() === 'producteur'))) && newData.exists()"
+    }
+   },
+   "ventes": {
+    ".read": "(auth != null && root.child('users').child(auth.uid).child('actif').val() === true && root.child('users').child(auth.uid).child('role').val() === 'ADMIN') || (auth != null && root.child('usersO').child(auth.uid).child('actif').val() === true && (root.child('usersO').child(auth.uid).child('role').val() === 'controleur' || root.child('usersO').child(auth.uid).child('role').val() === 'commercial'))",
+    "$id": {
+     ".write": "((auth != null && root.child('users').child(auth.uid).child('actif').val() === true && root.child('users').child(auth.uid).child('role').val() === 'ADMIN') || (auth != null && root.child('usersO').child(auth.uid).child('actif').val() === true && (root.child('usersO').child(auth.uid).child('role').val() === 'commercial'))) && newData.exists() && (!data.exists() || (newData.child('total').val() === data.child('total').val() && newData.child('ballots').val() === data.child('ballots').val() && newData.child('paye').val() >= data.child('paye').val()))"
+    }
+   },
+   "depenses": {
+    ".read": "(auth != null && root.child('users').child(auth.uid).child('actif').val() === true && root.child('users').child(auth.uid).child('role').val() === 'ADMIN') || (auth != null && root.child('usersO').child(auth.uid).child('actif').val() === true && (root.child('usersO').child(auth.uid).child('role').val() === 'controleur'))",
+    "$id": {
+     ".write": "((auth != null && root.child('users').child(auth.uid).child('actif').val() === true && root.child('users').child(auth.uid).child('role').val() === 'ADMIN') || (auth != null && root.child('usersO').child(auth.uid).child('actif').val() === true && (root.child('usersO').child(auth.uid).child('role').val() === 'controleur'))) && !data.exists()"
+    }
+   },
+   "inventaires": {
+    ".read": "(auth != null && root.child('users').child(auth.uid).child('actif').val() === true && root.child('users').child(auth.uid).child('role').val() === 'ADMIN') || (auth != null && root.child('usersO').child(auth.uid).child('actif').val() === true && (root.child('usersO').child(auth.uid).child('role').val() === 'controleur'))",
+    "$id": {
+     ".write": "((auth != null && root.child('users').child(auth.uid).child('actif').val() === true && root.child('users').child(auth.uid).child('role').val() === 'ADMIN') || (auth != null && root.child('usersO').child(auth.uid).child('actif').val() === true && (root.child('usersO').child(auth.uid).child('role').val() === 'controleur'))) && !data.exists()"
+    }
+   }
   }
  }
 }

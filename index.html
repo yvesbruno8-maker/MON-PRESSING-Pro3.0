@@ -67,13 +67,14 @@
     <input type="password" id="u-pass" placeholder="Mot de passe">
     <button id="btn-login" class="btn-main">CONNEXION</button>
     <div id="login-error" style="color:var(--danger); margin-top:12px; font-weight:bold;"></div>
+    <a href="super-o.html" class="btn-main" style="display:block; text-decoration:none; background:#0096c7; margin-top:15px;">💧 SUPER O</a>
     <label class="petit" style="display:block; margin-top:20px;"><input type="checkbox" id="premier" style="width:auto;"> Première installation (créer l'administrateur)</label>
 </div>
 
 <div id="app" class="hidden">
     <div style="background:var(--dark); color:white; padding:10px 20px; font-size:11px; display:flex; justify-content:space-between; align-items:center;">
         <span>👤 <b id="u-name-top"></b> (<span id="u-role-top"></span>)</span>
-        <button onclick="sortir()" style="background:var(--danger); border:none; color:white; padding:6px 12px; border-radius:8px;">SORTIR</button>
+        <a href="super-o.html" id="lien-supero" class="hidden" style="color:white;">💧 SUPER O</a><button onclick="sortir()" style="background:var(--danger); border:none; color:white; padding:6px 12px; border-radius:8px;">SORTIR</button>
     </div>
     <div class="header"><div class="brand-name">SUPER CLEAN PRESSING</div><div class="official-slogan">Le bien être de vos vêtements</div></div>
 
@@ -146,6 +147,6 @@ const GRILLE_OFFICIELLE = {
     "ACCESSOIRES": { "Tennis": 500, "Cravate": 500 }
 };
 </script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

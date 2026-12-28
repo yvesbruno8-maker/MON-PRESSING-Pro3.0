@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Super'O</title>
+    <link rel="apple-touch-icon" href="supero-logo.jpg">
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+    <style>
+        :root { 
+            --primary: #0056b3; --success: #2ecc71; --danger: #ef233c; 
+            --warning: #ff9f1c; --dark: #1b2631; --light: #f4f7f9; --white: #ffffff;
+            --radius: 20px; --shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+        body { font-family: 'Inter', sans-serif; margin: 0; background-color: var(--light); color: var(--dark); -webkit-tap-highlight-color: transparent; }
+        .hidden { display: none !important; }
+        
+        /* --- UI DESIGN --- */
+        .header { background: var(--white); padding: 20px; text-align: center; border-bottom: 4px solid var(--primary); position: sticky; top: 0; z-index: 1000; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        .logo-main { width: 85px; height: 85px; border-radius: 50%; border: 3px solid var(--primary); object-fit: cover; }
+        .brand-name { font-weight: 900; color: var(--primary); font-size: 24px; margin-top: 10px; text-transform: uppercase; }
+        .official-slogan { font-size: 13px; color: #555; font-style: italic; font-weight: 700; }
+
+        .nav-bar { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 12px; background: var(--white); position: fixed; bottom: 0; width: 100%; border-top: 1px solid #ddd; box-sizing: border-box; z-index: 2000; }
+        .nav-bar button { background: #f1f4f8; border: none; color: #7f8c8d; font-weight: 800; font-size: 7px; padding: 12px 1px; border-radius: 12px; cursor: pointer; text-transform: uppercase; }
+        .nav-bar button.active { background: var(--primary); color: var(--white); transform: translateY(-5px); box-shadow: 0 5px 15px rgba(0, 86, 179, 0.4); }
+
+        .card { background: var(--white); margin: 15px; padding: 25px; border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid #eee; }
+        h3 { margin-top: 0; font-size: 16px; color: var(--primary); font-weight: 900; text-transform: uppercase; border-bottom: 3px solid var(--light); padding-bottom: 12px; margin-bottom: 20px; }
+        input, select { background: #f1f4f8; border: 2px solid transparent; padding: 16px; border-radius: 15px; margin-bottom: 12px; width: 100%; box-sizing: border-box; font-size: 15px; outline: none; transition: 0.3s; }
+        input:focus { border-color: var(--primary); background: var(--white); }
+        .btn-main { background: var(--primary); color: var(--white); border: none; padding: 20px; border-radius: 18px; font-weight: 900; width: 100%; cursor: pointer; text-transform: uppercase; }
+        
+        .item-row { display: flex; justify-content: space-between; align-items: center; padding: 15px; background: #f8f9fa; border-radius: 15px; margin-bottom: 8px; border-left: 6px solid var(--primary); font-size: 14px; }
+        .solde-badge { background: var(--danger); color: white; padding: 6px 12px; border-radius: 10px; font-size: 12px; font-weight: 900; display: inline-block; }
+        .status-pill { padding: 4px 10px; border-radius: 50px; font-size: 10px; font-weight: 900; text-transform: uppercase; }
+        .pill-active { background: #dcfce7; color: #166534; }
+        .pill-blocked { background: #fee2e2; color: #991b1b; }
+
+        .sync-tag { position: fixed; top: 10px; right: 10px; font-size: 9px; padding: 5px 10px; border-radius: 10px; z-index: 3000; font-weight: bold; }
+        .online { background: var(--success); color: white; }
+        .offline { background: var(--danger); color: white; }
+
+        @media print { body * { visibility: hidden; } #ticket-print, #ticket-print * { visibility: visible; } #ticket-print { display: block !important; position: absolute; left: 0; top: 0; width: 80mm; } }
+        .nav-bar button { font-size: 8px; }
+        table { width: 100%; font-size: 13px; border-collapse: collapse; } td { padding: 6px 0; border-bottom: 1px solid #eee; } td:last-child { text-align: right; font-weight: 800; }
+        .petit { font-size: 12px; color: #666; } .btn-mini { border: none; background: var(--dark); color: white; padding: 8px 12px; border-radius: 8px; }
+        .sync-tag { top: auto; bottom: 100px; pointer-events: none; }
+        *, *::before, *::after { box-sizing: border-box; }
+        html, body { overflow-x: hidden; max-width: 100%; }
+        input, select { max-width: 100%; min-width: 0; }
+        input[type=date], input[type=month] { -webkit-appearance: none; appearance: none; display: block; width: 100%; min-height: 50px; }
+        .nav-bar { width: 100%; padding-left: 4px; padding-right: 4px; gap: 3px; }
+        .nav-bar button { min-width: 0; padding-left: 0; padding-right: 0; overflow: hidden; }
+    </style>
+</head>
+<body>
+<div id="sync-status" class="sync-tag offline">HORS LIGNE</div>
+
+<div id="auth-screen" class="card" style="max-width:400px; margin:40px auto; text-align:center;">
+    <img src="supero-logo.jpg" alt="Super'O, la pureté en chaque goutte" style="width:100%; border-radius:12px;">
+    <p class="petit">Eau en sachet 500 ml</p>
+    <input id="u-login" placeholder="Identifiant" autocapitalize="none">
+    <input type="password" id="u-pass" placeholder="Mot de passe">
+    <button id="btn-login" class="btn-main">CONNEXION</button>
+    <div id="login-error" style="color:var(--danger); margin-top:12px; font-weight:bold;"></div>
+    <p style="margin-top:20px;"><a href="index.html">👕 Aller au Pressing</a></p>
+</div>
+
+<div id="app" class="hidden">
+    <div style="background:var(--dark); color:white; padding:10px 20px; font-size:11px; display:flex; justify-content:space-between; align-items:center; gap:6px;">
+        <span>👤 <b id="u-name-top"></b> (<span id="u-role-top"></span>)</span>
+        <span style="white-space:nowrap;"><a id="lien-pressing" class="hidden" href="index.html" style="color:white; margin-right:10px;">PRESSING</a><button id="btn-sortir" style="background:var(--danger); border:none; color:white; padding:6px 12px; border-radius:8px;">SORTIR</button></span>
+    </div>
+    <div class="header"><img src="supero-logo.jpg" alt="Super'O, la pureté en chaque goutte" style="width:100%; max-width:320px; display:block; margin:0 auto;"></div>
+
+    <div style="padding-bottom:130px;">
+        <div id="section-prod" class="tab-content hidden">
+            <div class="card"><h3>🏭 COMPTEUR</h3>
+                <label class="petit">Jour</label><input type="date" id="prod-jour">
+                <input type="number" id="prod-debut" placeholder="Compteur au début">
+                <input type="number" id="prod-fin" placeholder="Compteur à la fin">
+                <input type="number" id="prod-gates" placeholder="Sachets gâtés">
+                <button id="btn-releve" class="btn-main">ENREGISTRER</button>
+                <div id="prod-resume"></div></div>
+        </div>
+        <div id="section-ventes" class="tab-content hidden">
+            <div class="card"><h3>🛒 VENTE</h3>
+                <input id="v-client" placeholder="Nom du client">
+                <input type="number" id="v-ballots" placeholder="Nombre de ballots">
+                <div style="display:flex; gap:6px;"><button class="btn-mini lot" data-n="1">+1</button><button class="btn-mini lot" data-n="5">+5</button><button class="btn-mini lot" data-n="11">+10 et 1</button></div>
+                <p>TOTAL : <b id="v-total" style="font-size:26px;">0 F</b></p>
+                <input type="number" id="v-paye" placeholder="Somme reçue (0 = crédit)">
+                <select id="v-mode"></select>
+                <button id="btn-vente" class="btn-main">VALIDER LA VENTE</button></div>
+            <div class="card"><h3>⏳ CRÉDITS</h3><div id="v-credits"></div></div>
+        </div>
+        <div id="section-controle" class="tab-content hidden">
+            <div class="card"><h3>🔎 CONTRÔLE</h3><div id="ctl-stock"></div>
+                <input type="number" id="inv-ballots" placeholder="Ballots comptés en magasin">
+                <button id="btn-inv" class="btn-main" style="background:var(--warning); color:black;">ENREGISTRER LE COMPTAGE</button>
+                <div id="ctl-alertes"></div></div>
+            <div class="card" style="border:2px solid var(--danger);"><h3>💸 DÉPENSE</h3>
+                <select id="d-categorie"></select><input id="d-motif" placeholder="Motif"><input type="number" id="d-montant" placeholder="Montant">
+                <button id="btn-dep" class="btn-main" style="background:var(--danger);">ENREGISTRER LA DÉPENSE</button></div>
+        </div>
+        <div id="section-bilan" class="tab-content hidden">
+            <div class="card"><h3>📈 BILAN</h3><label class="petit">Mois</label><input type="month" id="bil-mois"><div id="bil-details"></div></div>
+        </div>
+        <div id="section-comptes" class="tab-content hidden">
+            <div class="card"><h3>👑 PERSONNEL SUPER O</h3><div id="staff-list"></div><hr>
+                <input id="ns-nom" placeholder="Nom complet"><input id="ns-log" placeholder="Identifiant" autocapitalize="none">
+                <input type="password" id="ns-pass" placeholder="Mot de passe (6 caractères minimum)">
+                <select id="ns-role"><option value="controleur">Contrôleur</option><option value="producteur">Producteur</option><option value="commercial">Commercial</option></select>
+                <button id="btn-employe" class="btn-main" style="background:var(--success);">CRÉER LE COMPTE</button></div>
+            <div class="card"><h3>✨ TARIFS</h3>
+                <label class="petit">1 ballot</label><input type="number" id="t1">
+                <label class="petit">5 ballots</label><input type="number" id="t5">
+                <label class="petit">10 ballots + 1</label><input type="number" id="t11">
+                <button id="btn-tarifs" class="btn-main">ENREGISTRER LES TARIFS</button></div>
+        </div>
+    </div>
+    <nav class="nav-bar" id="main-nav"></nav>
+</div>
+
+<script src="logic.js?v=3"></script>
+<script src="logic-o.js?v=3"></script>
+<script src="super-o.js?v=3"></script>
+</body>
+</html>
