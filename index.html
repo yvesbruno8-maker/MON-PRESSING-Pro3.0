@@ -120,7 +120,10 @@
             <div class="card"><h3>🧼 PRODUITS</h3><div id="stock-display"></div>
                 <div id="admin-stock-control"><select id="upd-stock-item"></select>
                     <input type="number" id="upd-stock-qte" placeholder="Quantité ajoutée (ou retirée avec -)">
-                    <button id="btn-stock" class="btn-main" style="background:var(--warning); color:black;">AJUSTER</button></div></div>
+                    <button id="btn-stock" class="btn-main" style="background:var(--warning); color:black;">AJUSTER</button><hr>
+                    <input id="new-stock-nom" placeholder="Autre produit (nom)">
+                    <select id="new-stock-unite"><option value="pcs">pièces</option><option value="L">litres</option><option value="kg">kilos</option></select>
+                    <button id="btn-produit" class="btn-main">AJOUTER LE PRODUIT</button></div></div>
         </div>
         <div id="section-logs" class="tab-content hidden"><div class="card"><h3>📜 JOURNAL</h3><div id="logs-container" class="petit"></div></div></div>
         <div id="section-admin" class="tab-content hidden">
@@ -160,6 +163,6 @@ const ANCIENNE_GRILLE = {
 };
 </script>
 <script src="photos.js?v=5"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

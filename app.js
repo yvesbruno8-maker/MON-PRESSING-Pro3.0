@@ -29,7 +29,10 @@ const CONFIG = {
 };
 const courriel = login => `${login}@superclean.local`;
 const personnel = () => Object.entries(data.users || {}).map(([uid, u]) => ({ uid, ...u }));
-const STOCKS_DEPART = [{ id: 'savon', nom: 'Savon', qte: 100, unite: 'L' }, { id: 'housses', nom: 'Housses', qte: 500, unite: 'pcs' }];
+const STOCKS_DEPART = [{ id: 'savon', nom: 'Savon', qte: 100, unite: 'L' }, { id: 'housses', nom: 'Housses', qte: 500, unite: 'pcs' },
+  { id: 'parfum', nom: 'Parfum', qte: 0, unite: 'L' }, { id: 'anticouleur', nom: 'Feuilles anti couleur', qte: 0, unite: 'pcs' },
+  { id: 'antirouille', nom: 'Détachant antirouille', qte: 0, unite: 'L' }, { id: 'emb-petit', nom: 'Emballage plastique petit', qte: 0, unite: 'pcs' },
+  { id: 'emb-moyen', nom: 'Emballage plastique moyen', qte: 0, unite: 'pcs' }, { id: 'emb-grand', nom: 'Emballage plastique grand', qte: 0, unite: 'pcs' }];
 /* Les tarifs saisis par l'administrateur complètent la fiche ; les copies de l'ancienne grille sont ignorées. */
 const grille = () => {
   const g = JSON.parse(JSON.stringify(GRILLE_OFFICIELLE));
@@ -38,7 +41,12 @@ const grille = () => {
   }));
   return g;
 };
-const stocks = () => data.stocks ? SC.liste(data.stocks) : STOCKS_DEPART;
+/* Liste de départ complétée par les quantités en ligne et les produits ajoutés. */
+const fusionStocks = v => {
+  const en = SC.liste(v);
+  return [...STOCKS_DEPART.map(d => en.find(s => s.id === d.id) || d), ...en.filter(s => !STOCKS_DEPART.some(d => d.id === s.id))];
+};
+const stocks = () => fusionStocks(data.stocks);
 
 /* ---------- Enregistrement ----------
    Chaque écriture repart de la valeur en ligne (transaction) : deux téléphones ne s'écrasent pas. */
@@ -295,10 +303,16 @@ async function ajouterArticle() {
   if (/[.#$\/\[\]]/.test(c + n)) return alert('Évitez les signes . # $ / [ ]');
   if (await modifier('GRILLE', v => { const g = v || {}; g[c] = { ...g[c], [n]: p }; return g; })) { initListes(); await journal(`Tarif : ${n} = ${F(p)}`); }
 }
+async function ajouterProduit() {
+  const nom = $('new-stock-nom').value.trim(), unite = $('new-stock-unite').value;
+  if (!nom) return alert('Écrivez le nom du produit.');
+  if (stocks().some(s => s.nom.toLowerCase() === nom.toLowerCase())) return alert('Ce produit existe déjà.');
+  if (await modifier('stocks', v => [...fusionStocks(v), { id: 'p' + Date.now(), nom, qte: 0, unite }])) { $('new-stock-nom').value = ''; await journal(`Nouveau produit : ${nom}`); }
+}
 async function majStock() {
   const id = $('upd-stock-item').value, q = Number($('upd-stock-qte').value);
   if (!q) return alert('Indiquez une quantité.');
-  if (await modifier('stocks', v => (v ? SC.liste(v) : STOCKS_DEPART).map(s => s.id === id ? { ...s, qte: Number(s.qte) + q } : s))) { $('upd-stock-qte').value = ''; await journal(`Stock ${id} : ${q}`); }
+  if (await modifier('stocks', v => fusionStocks(v).map(s => s.id === id ? { ...s, qte: Number(s.qte) + q } : s))) { $('upd-stock-qte').value = ''; await journal(`Stock ${id} : ${q}`); }
 }
 
 $('btn-login').onclick = () => unique(connexion);
@@ -318,4 +332,5 @@ $('btn-wa').onclick = () => { const r = texteRapport(); window.open('https://wa.
 $('btn-employe').onclick = () => unique(ajouterEmploye);
 $('btn-article').onclick = () => unique(ajouterArticle);
 $('btn-stock').onclick = () => unique(majStock);
+$('btn-produit').onclick = () => unique(ajouterProduit);
 demarrer();
