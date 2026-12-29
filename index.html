@@ -115,7 +115,20 @@
         <div id="section-bord" class="tab-content hidden">
             <div class="card"><h3>📈 TABLEAU DE BORD</h3><input type="month" id="bord-mois"><div id="perf-display"></div></div>
         </div>
-        <div id="section-impayes" class="tab-content hidden"><div class="card"><h3>⏳ IMPAYÉS</h3><div id="impayes-liste"></div></div></div>
+        <div id="section-impayes" class="tab-content hidden">
+            <div class="card"><h3>🔎 UNE FACTURE</h3><input type="number" id="cherche-num" placeholder="N° de facture"><div id="cherche-resultat"></div></div>
+            <div class="card"><h3>⏳ PAIEMENTS INACHEVÉS</h3><div id="impayes-liste"></div></div>
+            <details class="card" id="saisie-ancienne"><summary><b>➕ ANCIENNE FACTURE DU CAHIER</b></summary>
+                <input type="number" id="anc-num" placeholder="N° de facture">
+                <input id="anc-client" placeholder="Nom du client">
+                <label class="petit">Date du dépôt</label><input type="date" id="anc-depot">
+                <input type="number" id="anc-total" placeholder="Total de la facture">
+                <input type="number" id="anc-verse" placeholder="Somme déjà versée">
+                <label class="petit">Date du premier versement</label><input type="date" id="anc-premier">
+                <label class="petit"><input type="checkbox" id="anc-livre" style="width:auto;"> Habits déjà livrés</label>
+                <button id="btn-ancienne" class="btn-main">ENREGISTRER L’ANCIENNE FACTURE</button>
+            </details>
+        </div>
         <div id="section-stocks" class="tab-content hidden">
             <div class="card"><h3>🧼 PRODUITS</h3><div id="stock-display"></div>
                 <div id="admin-stock-control"><select id="upd-stock-item"></select>
@@ -139,7 +152,7 @@
     <nav class="nav-bar" id="main-nav"></nav>
 </div>
 
-<script src="logic.js?v=2"></script>
+<script src="logic.js?v=3"></script>
 <script>
 /* Fiche « Grille tarifaire prestations ». "1000-1500" : fourchette, la caissière saisit le prix. */
 const GRILLE_OFFICIELLE = {
@@ -163,6 +176,6 @@ const ANCIENNE_GRILLE = {
 };
 </script>
 <script src="photos.js?v=5"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

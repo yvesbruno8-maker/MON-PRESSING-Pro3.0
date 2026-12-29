@@ -13,6 +13,9 @@
   const reste = c => Math.max(0, Number(c.total || 0) - paye(c));
   const dateDepot = c => jour(c.timestamp || Date.now());
   const dateDepense = a => a.date || jour(a.timestamp || Date.now());
+  const premierVersement = c => paiements(c).filter(p => p.montant > 0).map(p => p.date).sort()[0] || '';
+  /* Vrai si la facture date d'un mois antérieur à celui de "date". */
+  const ancienne = (c, date) => dateDepot(c).slice(0, 7) < String(date).slice(0, 7);
   const somme = (l, f) => l.reduce((s, x) => s + Number(f(x) || 0), 0);
   const groupes = (l, cle, val) => l.reduce((o, x) => { const k = cle(x); o[k] = (o[k] || 0) + Number(val(x) || 0); return o; }, {});
 
@@ -20,11 +23,13 @@
   function bilan(orders, achats, periode) {
     const dans = d => String(d).startsWith(periode);
     const tickets = liste(orders).filter(c => dans(dateDepot(c)));
-    const recus = liste(orders).flatMap(paiements).filter(p => dans(p.date));
+    const recus = liste(orders).flatMap(c => paiements(c).map(p => ({ ...p, facture: c.id, client: c.client, depot: dateDepot(c), ancienne: ancienne(c, p.date) }))).filter(p => dans(p.date));
+    const anciens = recus.filter(p => p.ancienne);
     const dep = liste(achats).filter(a => dans(dateDepense(a)));
     const encaisse = somme(recus, p => p.montant), depenses = somme(dep, a => a.montant);
     return {
       facture: somme(tickets, c => c.total), encaisse, depenses, benefice: encaisse - depenses,
+      anciens, surAnciennes: somme(anciens, p => p.montant), rembourse: -somme(recus.filter(p => p.montant < 0), p => p.montant),
       parMode: groupes(recus, p => p.mode || 'Espèces', p => p.montant),
       parCategorie: groupes(dep, a => a.categorie || 'Autres', a => a.montant),
       clients: Object.entries(groupes(tickets, c => c.client || '?', c => c.total)).sort((a, b) => b[1] - a[1]).slice(0, 5)
@@ -34,6 +39,6 @@
   const prochainNumero = orders => liste(orders).reduce((m, c) => Math.max(m, Number(c.id) || 0), 1000) + 1;
   const moisPrecedent = m => { const [a, n] = m.split('-').map(Number); return n === 1 ? `${a - 1}-12` : `${a}-${pad(n - 1)}`; };
 
-  const api = { jour, liste, paiements, paye, reste, bilan, impayes, prochainNumero, moisPrecedent };
+  const api = { jour, liste, paiements, paye, reste, bilan, impayes, premierVersement, ancienne, dateDepot, prochainNumero, moisPrecedent };
   if (typeof module !== 'undefined') module.exports = api; else root.SC = api;
 })(this);

@@ -223,7 +223,54 @@ async function encaisser(id) {
     t.paiements = [...SC.paiements(t), { date: SC.jour(Date.now()), montant, mode, agent: currentUser.nom }];
     t.paye = SC.paye(t);
   });
-  if (ok) await journal(`Encaissement facture ${id} : ${F(montant)} (${mode})`);
+  if (ok) await journal(`Encaissement facture ${id} : ${F(montant)} (${mode})${ancien(c)}`);
+}
+const ancien = c => SC.ancienne(c, SC.jour(Date.now())) ? ` — facture d’un mois précédent (déposée le ${dateFr(SC.dateDepot(c))})` : '';
+/* Le client reprend une partie de son argent : versement négatif, avec le motif. */
+async function rembourser(id) {
+  const c = SC.liste(data.orders).find(x => String(x.id) === String(id));
+  const verse = SC.paye(c);
+  const saisi = prompt(`Facture ${id} : versé ${F(verse)}.\nSomme rendue au client :`);
+  if (saisi === null) return;
+  const montant = Number(saisi);
+  if (!(montant > 0) || montant > verse) return alert('Somme incorrecte.');
+  const motif = (prompt('Motif du remboursement :') || '').trim();
+  if (!motif) return alert('Le motif est obligatoire : rien n’a été enregistré.');
+  const choix = prompt('Argent rendu par :\n' + MODES.map((m, i) => `${i + 1} = ${m}`).join('\n'), '1');
+  if (choix === null) return;
+  const mode = MODES[Number(choix) - 1];
+  if (!mode) return alert('Mode incorrect.');
+  const ok = await modifierTicket(id, t => {
+    if (montant > SC.paye(t)) return false;
+    t.paiements = [...SC.paiements(t), { date: SC.jour(Date.now()), montant: -montant, mode, motif, agent: currentUser.nom }];
+    t.paye = SC.paye(t);
+  });
+  if (ok) await journal(`Remboursement facture ${id} : ${F(montant)} (${mode}), motif : ${motif}${ancien(c)}`);
+}
+/* Facture du cahier papier, déposée avant d'être saisie dans l'application. */
+async function reprendreFacture() {
+  const id = Number($('anc-num').value), client = $('anc-client').value.trim(), total = Number($('anc-total').value);
+  const verse = Number($('anc-verse').value) || 0, depot = $('anc-depot').value, premier = $('anc-premier').value, auj = SC.jour(Date.now());
+  if (!(id > 0) || !client || !(total > 0) || !depot) return alert('N° de facture, client, total et date du dépôt.');
+  if (depot > auj) return alert('La date du dépôt ne peut pas être dans le futur.');
+  if (verse < 0 || verse > total) return alert('La somme versée doit être entre 0 et le total.');
+  if (verse && (!premier || premier < depot || premier > auj)) return alert('Indiquez la date du premier versement (entre le dépôt et aujourd’hui).');
+  const cmd = { id, client, tel: '', total, paye: verse, retrait: '', agent: currentUser.nom, timestamp: new Date(depot + 'T12:00').getTime(),
+    statut: $('anc-livre').checked ? 'Livré' : 'En cours', reprise: auj,
+    articles: [{ uid: Date.now(), nom: 'Facture du cahier', prix: total, pret: false }],
+    paiements: verse ? [{ date: premier, montant: verse, mode: 'Espèces', agent: currentUser.nom }] : [] };
+  let doublon = false;
+  const ok = await modifier('orders', v => {
+    const l = SC.liste(v);
+    doublon = l.some(c => Number(c.id) === id);
+    return doublon ? l : [cmd, ...l];
+  });
+  if (doublon) return alert(`La facture n° ${id} existe déjà.`);
+  if (!ok) return;
+  await journal(`Ancienne facture ${id} reprise : ${F(total)}, versé ${F(verse)}, déposée le ${dateFr(depot)}`);
+  ['anc-num', 'anc-client', 'anc-total', 'anc-verse', 'anc-depot', 'anc-premier'].forEach(i => { $(i).value = ''; });
+  $('anc-livre').checked = false;
+  alert(`Facture n° ${id} enregistrée.`);
 }
 async function livrer(id) {
   const c = SC.liste(data.orders).find(x => String(x.id) === String(id));
@@ -239,8 +286,27 @@ async function finirArt(id, uid) {
 const voitArgent = () => currentUser.role !== 'Zone Technique';
 const peutSaisir = () => ['ADMIN', 'Caissière'].includes(currentUser.role);
 const table = l => l.length ? `<table>${l.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>` : '<p class="petit">Rien pour le moment.</p>';
-const boutons = c => peutSaisir() ? `${SC.reste(c) ? `<button class="btn-mini" onclick="encaisser(${Number(c.id)})">ENCAISSER</button> ` : ''}${c.statut !== 'Livré' ? `<button class="btn-mini" onclick="livrer(${Number(c.id)})">LIVRER</button>` : ''}` : '';
+const boutons = c => peutSaisir() ? `${SC.paye(c) > 0 ? `<button class="btn-mini" onclick="rembourser(${Number(c.id)})">REMBOURSER</button> ` : ''}${SC.reste(c) ? `<button class="btn-mini" onclick="encaisser(${Number(c.id)})">ENCAISSER</button> ` : ''}${c.statut !== 'Livré' ? `<button class="btn-mini" onclick="livrer(${Number(c.id)})">LIVRER</button>` : ''}` : '';
 
+const dateFr = d => d ? String(d).split('-').reverse().join('/') : '-';
+/* Fiche d'une facture : dates, montants et tous les versements. */
+function fiche(c) {
+  const premier = SC.premierVersement(c), l = SC.paiements(c);
+  return `<div style="border-top:2px solid #ddd; padding:10px 0;"><b>FACTURE ${Number(c.id)} - ${esc(c.client)}</b>
+    ${SC.ancienne(c, SC.jour(Date.now())) ? '<span class="status-pill pill-blocked">MOIS PRÉCÉDENT</span>' : ''}<br>
+    <small>Dépôt : ${dateFr(SC.dateDepot(c))} · 1er versement : ${premier ? dateFr(premier) : 'aucun'}</small><br>
+    Total ${F(c.total)} · Versé ${F(SC.paye(c))} · <b>Reste ${F(SC.reste(c))}</b>
+    ${l.length ? `<details><summary class="petit">Versements (${l.length})</summary>${l.map(p => `<div class="petit">${dateFr(p.date)} : ${p.montant < 0 ? 'remboursé ' + F(-p.montant) : F(p.montant)} (${esc(p.mode || 'Espèces')})${p.motif ? ' — ' + esc(p.motif) : ''}</div>`).join('')}</details>` : ''}
+    <div style="margin-top:6px;">${boutons(c)}</div></div>`;
+}
+function renderImpayes() {
+  const auj = SC.jour(Date.now()), l = SC.impayes(data.orders).sort((a, b) => a.timestamp - b.timestamp);
+  const bloc = (titre, factures) => factures.length ? `<h4 style="margin-top:15px;">${titre} : ${F(factures.reduce((s, c) => s + SC.reste(c), 0))}</h4>${factures.map(fiche).join('')}` : '';
+  $('impayes-liste').innerHTML = bloc('Mois précédents', l.filter(c => SC.ancienne(c, auj))) + bloc('Mois en cours', l.filter(c => !SC.ancienne(c, auj))) || '<p>Aucun impayé.</p>';
+  const n = $('cherche-num').value;
+  const c = n && SC.liste(data.orders).find(x => String(x.id) === n);
+  $('cherche-resultat').innerHTML = c ? fiche(c) : n ? '<p class="petit">Facture introuvable.</p>' : '';
+}
 function renderAtelier() {
   const peutFinir = ['ADMIN', 'Zone Technique'].includes(currentUser.role);
   const l = SC.liste(data.orders).filter(c => c.statut !== 'Livré');
@@ -251,14 +317,15 @@ function renderAtelier() {
 }
 function texteRapport() {
   const d = $('rap-jour').value || SC.jour(Date.now()), b = SC.bilan(data.orders, data.achats, d);
-  return { d, b, lignes: [['Total facturé', F(b.facture)], ['Encaissé', F(b.encaisse)], ...Object.entries(b.parMode).map(([k, v]) => ['— ' + k, F(v)]), ['Dépenses', F(b.depenses)], ['Encaissé − dépenses', F(b.benefice)]] };
+  return { d, b, lignes: [['Total facturé', F(b.facture)], ['Encaissé', F(b.encaisse)], ['— dont anciennes factures', F(b.surAnciennes)], ...(b.rembourse ? [['Remboursé (déjà déduit)', F(b.rembourse)]] : []), ...Object.entries(b.parMode).map(([k, v]) => ['— ' + k, F(v)]), ['Dépenses', F(b.depenses)], ['Encaissé − dépenses', F(b.benefice)],
+    ...b.anciens.map(p => [`Facture ${p.facture} ${p.client} (du ${dateFr(p.depot)})`, F(p.montant)])] };
 }
 function renderBord() {
   const m = $('bord-mois').value || SC.jour(Date.now()).slice(0, 7);
   const b = SC.bilan(data.orders, data.achats, m), a = SC.bilan(data.orders, data.achats, SC.moisPrecedent(m));
   const du = SC.impayes(data.orders).reduce((s, c) => s + SC.reste(c), 0);
   const bloc = (titre, o) => `<h3 style="margin-top:20px;">${titre}</h3>` + table(o.map(([k, v]) => [k, F(v)]));
-  $('perf-display').innerHTML = table([['Facturé', F(b.facture)], ['Encaissé', F(b.encaisse)], ['Dépenses', F(b.depenses)], ['Bénéfice', F(b.benefice)], ['Bénéfice du mois précédent', F(a.benefice)], ['Reste à encaisser (total)', F(du)]])
+  $('perf-display').innerHTML = table([['Facturé', F(b.facture)], ['Encaissé', F(b.encaisse)], ['— dont anciennes factures', F(b.surAnciennes)], ['Remboursé (déjà déduit)', F(b.rembourse)], ['Dépenses', F(b.depenses)], ['Bénéfice', F(b.benefice)], ['Bénéfice du mois précédent', F(a.benefice)], ['Reste à encaisser (total)', F(du)]])
     + bloc('Modes de paiement', Object.entries(b.parMode)) + bloc('Dépenses', Object.entries(b.parCategorie)) + bloc('Meilleurs clients', b.clients);
 }
 function rafraichir() {
@@ -269,7 +336,8 @@ function rafraichir() {
   if (!voitArgent()) return; // le laveur ne voit aucun montant
   $('rapport-details').innerHTML = table(texteRapport().lignes);
   renderBord();
-  $('impayes-liste').innerHTML = SC.impayes(data.orders).map(c => `<div class="item-row"><span><b>${Number(c.id)}</b> ${esc(c.client)}<br>${F(SC.reste(c))}</span><span>${boutons(c)}</span></div>`).join('') || '<p>Aucun impayé.</p>';
+  $('saisie-ancienne').classList.toggle('hidden', !peutSaisir());
+  renderImpayes();
   $('logs-container').innerHTML = SC.liste(data.logs).sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 300).map(l => `<div class="item-row">${esc(l.quand || l.date || '')} · ${esc(l.qui || l.user || '')} : ${esc(l.texte || l.action || '')}</div>`).join('');
   $('staff-list').innerHTML = personnel().map(s => `<div class="item-row"><span><b>${esc(s.nom)}</b> (${esc(ROLES[s.role] || s.role)}) <span class="status-pill ${s.actif ? 'pill-active' : 'pill-blocked'}">${s.actif ? 'Actif' : 'Bloqué'}</span></span> ${s.login !== currentUser.login ? `<button class="btn-mini" onclick="basculer('${esc(s.uid)}')">${s.actif ? 'BLOQUER' : 'ACTIVER'}</button>` : ''}</div>`).join('');
 }
@@ -328,6 +396,8 @@ $('tel-client').onchange = () => { const t = $('tel-client').value.trim(); if (t
 $('btn-valider').onclick = () => unique(validerCommande);
 $('btn-depense').onclick = () => unique(enregistrerAchat);
 $('rap-jour').onchange = rafraichir; $('bord-mois').onchange = rafraichir;
+$('cherche-num').oninput = renderImpayes;
+$('btn-ancienne').onclick = () => unique(reprendreFacture);
 $('btn-wa').onclick = () => { const r = texteRapport(); window.open('https://wa.me/?text=' + encodeURIComponent(`SUPER CLEAN - ${r.d}\n` + r.lignes.map(l => l.join(' : ')).join('\n'))); };
 $('btn-employe').onclick = () => unique(ajouterEmploye);
 $('btn-article').onclick = () => unique(ajouterArticle);
