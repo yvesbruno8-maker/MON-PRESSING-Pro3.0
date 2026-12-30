@@ -247,6 +247,36 @@ async function rembourser(id) {
   });
   if (ok) await journal(`Remboursement facture ${id} : ${F(montant)} (${mode}), motif : ${motif}${ancien(c)}`);
 }
+/* La facture reste dans les comptes (numéro, versements) mais n'est plus due ni à traiter. */
+async function annulerFacture(id) {
+  if (currentUser.role !== 'ADMIN') return;
+  const c = SC.liste(data.orders).find(x => String(x.id) === String(id));
+  const verse = SC.paye(c);
+  const motif = (prompt(`Annuler la facture ${id} (${c.client}).\nMotif :`) || '').trim();
+  if (!motif) return alert('Le motif est obligatoire : la facture n’est pas annulée.');
+  let rendu = 0, mode = MODES[0];
+  if (verse > 0) {
+    const saisi = prompt(`Versé : ${F(verse)}.\nSomme rendue au client (0 si rien) :`, verse);
+    if (saisi === null) return;
+    rendu = Number(saisi);
+    if (saisi.trim() === '' || !(rendu >= 0) || rendu > verse) return alert('Somme incorrecte : la facture n’est pas annulée.');
+  }
+  if (rendu) {
+    const choix = prompt('Argent rendu par :\n' + MODES.map((m, i) => `${i + 1} = ${m}`).join('\n'), '1');
+    if (choix === null) return;
+    mode = MODES[Number(choix) - 1];
+    if (!mode) return alert('Mode incorrect : la facture n’est pas annulée.');
+  }
+  if (!confirm(`Confirmer l’annulation de la facture ${id} ?\nSomme rendue : ${F(rendu)}`)) return;
+  const ok = await modifierTicket(id, t => {
+    if (t.statut === 'Annulée' || SC.paye(t) !== verse) return false;
+    if (rendu) t.paiements = [...SC.paiements(t), { date: SC.jour(Date.now()), montant: -rendu, mode, motif: 'Annulation : ' + motif, agent: currentUser.nom }];
+    t.paye = SC.paye(t);
+    t.statut = 'Annulée';
+    t.annulation = { date: SC.jour(Date.now()), motif, agent: currentUser.nom };
+  });
+  if (ok) await journal(`Facture ${id} ANNULÉE, rendu ${F(rendu)}, motif : ${motif}${ancien(c)}`);
+}
 /* Facture du cahier papier, déposée avant d'être saisie dans l'application. */
 async function reprendreFacture() {
   const id = Number($('anc-num').value), client = $('anc-client').value.trim(), total = Number($('anc-total').value);
@@ -276,7 +306,7 @@ async function livrer(id) {
   const c = SC.liste(data.orders).find(x => String(x.id) === String(id));
   const du = SC.reste(c);
   if (!confirm(du ? `Il reste ${F(du)} à payer. Livrer SANS encaisser ?` : `Livrer la facture ${id} ?`)) return;
-  if (await modifierTicket(id, t => { t.statut = 'Livré'; })) await journal(`Facture ${id} livrée${du ? ' avec reste ' + F(du) : ''}`);
+  if (await modifierTicket(id, t => { if (t.statut === 'Annulée') return false; t.statut = 'Livré'; })) await journal(`Facture ${id} livrée${du ? ' avec reste ' + F(du) : ''}`);
 }
 async function finirArt(id, uid) {
   if (await modifierTicket(id, t => { const a = SC.liste(t.articles).find(x => x.uid === uid); if (!a) return false; a.pret = true; })) await journal(`Article prêt, facture ${id}`);
@@ -286,7 +316,7 @@ async function finirArt(id, uid) {
 const voitArgent = () => currentUser.role !== 'Zone Technique';
 const peutSaisir = () => ['ADMIN', 'Caissière'].includes(currentUser.role);
 const table = l => l.length ? `<table>${l.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>` : '<p class="petit">Rien pour le moment.</p>';
-const boutons = c => peutSaisir() ? `${SC.paye(c) > 0 ? `<button class="btn-mini" onclick="rembourser(${Number(c.id)})">REMBOURSER</button> ` : ''}${SC.reste(c) ? `<button class="btn-mini" onclick="encaisser(${Number(c.id)})">ENCAISSER</button> ` : ''}${c.statut !== 'Livré' ? `<button class="btn-mini" onclick="livrer(${Number(c.id)})">LIVRER</button>` : ''}` : '';
+const boutons = c => peutSaisir() ? `${SC.paye(c) > 0 ? `<button class="btn-mini" onclick="rembourser(${Number(c.id)})">REMBOURSER</button> ` : ''}${SC.reste(c) ? `<button class="btn-mini" onclick="encaisser(${Number(c.id)})">ENCAISSER</button> ` : ''}${!['Livré', 'Annulée'].includes(c.statut) ? `<button class="btn-mini" onclick="livrer(${Number(c.id)})">LIVRER</button>` : ''}${currentUser.role === 'ADMIN' && c.statut !== 'Annulée' ? ` <button class="btn-mini" style="background:var(--danger);" onclick="annulerFacture(${Number(c.id)})">ANNULER</button>` : ''}` : '';
 
 const dateFr = d => d ? String(d).split('-').reverse().join('/') : '-';
 /* Fiche d'une facture : dates, montants et tous les versements. */
@@ -295,6 +325,7 @@ function fiche(c) {
   return `<div style="border-top:2px solid #ddd; padding:10px 0;"><b>FACTURE ${Number(c.id)} - ${esc(c.client)}</b>
     ${SC.ancienne(c, SC.jour(Date.now())) ? '<span class="status-pill pill-blocked">MOIS PRÉCÉDENT</span>' : ''}<br>
     <small>Dépôt : ${dateFr(SC.dateDepot(c))} · 1er versement : ${premier ? dateFr(premier) : 'aucun'}</small><br>
+    ${c.statut === 'Annulée' ? `<b style="color:var(--danger);">ANNULÉE le ${dateFr(c.annulation?.date)} : ${esc(c.annulation?.motif)}</b><br>` : ''}
     Total ${F(c.total)} · Versé ${F(SC.paye(c))} · <b>Reste ${F(SC.reste(c))}</b>
     ${l.length ? `<details><summary class="petit">Versements (${l.length})</summary>${l.map(p => `<div class="petit">${dateFr(p.date)} : ${p.montant < 0 ? 'remboursé ' + F(-p.montant) : F(p.montant)} (${esc(p.mode || 'Espèces')})${p.motif ? ' — ' + esc(p.motif) : ''}</div>`).join('')}</details>` : ''}
     <div style="margin-top:6px;">${boutons(c)}</div></div>`;
@@ -309,7 +340,7 @@ function renderImpayes() {
 }
 function renderAtelier() {
   const peutFinir = ['ADMIN', 'Zone Technique'].includes(currentUser.role);
-  const l = SC.liste(data.orders).filter(c => c.statut !== 'Livré');
+  const l = SC.liste(data.orders).filter(c => !['Livré', 'Annulée'].includes(c.statut));
   $('atelier-liste').innerHTML = l.map(c => `<div class="card"><b>FACTURE ${Number(c.id)} - ${esc(c.client)}</b><br><small>Retrait : ${esc(c.retrait || '-')}</small>
     ${voitArgent() ? `<div class="solde-badge">À PAYER : ${F(SC.reste(c))}</div>` : ''}
     <div style="margin:10px 0;">${SC.liste(c.articles).map(a => `<div class="item-row"><span>${esc(a.nom)}</span> ${a.pret ? '<b style="color:green;">PRÊT</b>' : peutFinir ? `<button class="btn-mini" onclick="finirArt(${Number(c.id)}, ${Number(a.uid)})">PRÊT ?</button>` : 'En cours'}</div>`).join('')}</div>

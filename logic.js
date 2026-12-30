@@ -10,7 +10,8 @@
     return c.paye > 0 ? [{ date: jour(c.timestamp || Date.now()), montant: c.paye, mode: c.mode || 'Espèces' }] : [];
   }
   const paye = c => paiements(c).reduce((s, p) => s + Number(p.montant || 0), 0);
-  const reste = c => Math.max(0, Number(c.total || 0) - paye(c));
+  const annulee = c => c.statut === 'Annulée';
+  const reste = c => annulee(c) ? 0 : Math.max(0, Number(c.total || 0) - paye(c));
   const dateDepot = c => jour(c.timestamp || Date.now());
   const dateDepense = a => a.date || jour(a.timestamp || Date.now());
   const premierVersement = c => paiements(c).filter(p => p.montant > 0).map(p => p.date).sort()[0] || '';
@@ -22,7 +23,7 @@
   /* periode : "AAAA-MM-JJ" (un jour) ou "AAAA-MM" (un mois). */
   function bilan(orders, achats, periode) {
     const dans = d => String(d).startsWith(periode);
-    const tickets = liste(orders).filter(c => dans(dateDepot(c)));
+    const tickets = liste(orders).filter(c => !annulee(c) && dans(dateDepot(c)));
     const recus = liste(orders).flatMap(c => paiements(c).map(p => ({ ...p, facture: c.id, client: c.client, depot: dateDepot(c), ancienne: ancienne(c, p.date) }))).filter(p => dans(p.date));
     const anciens = recus.filter(p => p.ancienne);
     const dep = liste(achats).filter(a => dans(dateDepense(a)));
