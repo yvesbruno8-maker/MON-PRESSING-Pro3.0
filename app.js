@@ -338,13 +338,37 @@ function renderImpayes() {
   const c = n && SC.liste(data.orders).find(x => String(x.id) === n);
   $('cherche-resultat').innerHTML = c ? fiche(c) : n ? '<p class="petit">Facture introuvable.</p>' : '';
 }
+/* Message au client : la caissière l'envoie depuis WhatsApp ou les SMS de son téléphone. */
+const messagePret = c => `Bonjour ${c.client}, ${c.prevenu ? 'rappel : ' : ''}vos habits (facture n° ${c.id}) sont prêts chez SUPER CLEAN PRESSING. Merci de venir les récupérer.${SC.reste(c) ? ` Reste à payer : ${F(SC.reste(c))}.` : ''}`;
+function avertir(c) {
+  if (!peutSaisir() || !SC.pret(c)) return '';
+  const n = SC.numeroTel(c.tel), texte = encodeURIComponent(messagePret(c)), id = Number(c.id);
+  const lien = (href, nom, canal, couleur) => `<a class="btn-mini" style="display:inline-block; text-decoration:none; background:${couleur};" target="_blank" rel="noopener" href="${esc(href)}" onclick="noterMessage(${id}, '${canal}')">${nom}</a>`;
+  return `<div style="margin:10px 0;"><div class="petit">${c.prevenu ? `Message préparé le ${dateFr(c.prevenu.date)} (${esc(c.prevenu.canal)})` : 'Client pas encore prévenu'}</div>
+    ${n ? `${lien(`https://wa.me/${n}?text=${texte}`, '📲 WHATSAPP', 'WhatsApp', '#128C4A')} ${lien(`sms:+${n}?&body=${texte}`, '✉️ SMS', 'SMS', '#0096c7')} ` : ''}
+    <button class="btn-mini" onclick="changerNumero(${id})">${n ? 'CHANGER LE N°' : '➕ AJOUTER LE NUMÉRO'}</button></div>`;
+}
+function noterMessage(id, canal) {
+  // attendre que le lien soit ouvert avant de redessiner l'écran
+  setTimeout(async () => {
+    if (await modifierTicket(id, t => { t.prevenu = { date: SC.jour(Date.now()), canal, agent: currentUser.nom }; })) await journal(`Message « habits prêts » (${canal}), facture ${id}`);
+  }, 800);
+}
+async function changerNumero(id) {
+  const tel = prompt(`Numéro du client (facture ${id}) :`);
+  if (tel === null) return;
+  if (!SC.numeroTel(tel)) return alert('Numéro incorrect : 9 chiffres, ou avec l’indicatif du pays.');
+  if (await modifierTicket(id, t => { t.tel = tel.trim(); })) await journal(`Numéro ajouté, facture ${id}`);
+}
 function renderAtelier() {
   const peutFinir = ['ADMIN', 'Zone Technique'].includes(currentUser.role);
   const l = SC.liste(data.orders).filter(c => !['Livré', 'Annulée'].includes(c.statut));
-  $('atelier-liste').innerHTML = l.map(c => `<div class="card"><b>FACTURE ${Number(c.id)} - ${esc(c.client)}</b><br><small>Retrait : ${esc(c.retrait || '-')}</small>
+  const rang = c => !SC.pret(c) ? 2 : c.prevenu ? 1 : 0, aPrevenir = l.filter(c => rang(c) === 0).length;
+  l.sort((a, b) => rang(a) - rang(b));
+  $('atelier-liste').innerHTML = (peutSaisir() && aPrevenir ? `<p style="margin:0 20px; font-weight:900; color:var(--danger);">📣 Clients à prévenir : ${aPrevenir}</p>` : '') + l.map(c => `<div class="card">${SC.pret(c) ? '<b style="color:green;">✅ PRÊT À RETIRER</b><br>' : ''}<b>FACTURE ${Number(c.id)} - ${esc(c.client)}</b><br><small>Retrait : ${esc(c.retrait || '-')}</small>
     ${voitArgent() ? `<div class="solde-badge">À PAYER : ${F(SC.reste(c))}</div>` : ''}
     <div style="margin:10px 0;">${SC.liste(c.articles).map(a => `<div class="item-row"><span>${esc(a.nom)}</span> ${a.pret ? '<b style="color:green;">PRÊT</b>' : peutFinir ? `<button class="btn-mini" onclick="finirArt(${Number(c.id)}, ${Number(a.uid)})">PRÊT ?</button>` : 'En cours'}</div>`).join('')}</div>
-    ${boutons(c)}</div>`).join('') || '<p style="margin:20px;">Aucun habit en attente.</p>';
+    ${avertir(c)}${boutons(c)}</div>`).join('') || '<p style="margin:20px;">Aucun habit en attente.</p>';
 }
 function texteRapport() {
   const d = $('rap-jour').value || SC.jour(Date.now()), b = SC.bilan(data.orders, data.achats, d);

@@ -17,6 +17,10 @@
   const premierVersement = c => paiements(c).filter(p => p.montant > 0).map(p => p.date).sort()[0] || '';
   /* Vrai si la facture date d'un mois antérieur à celui de "date". */
   const ancienne = (c, date) => dateDepot(c).slice(0, 7) < String(date).slice(0, 7);
+  /* Numéro au format international ; 9 chiffres = numéro camerounais. '' si inutilisable. */
+  const numeroTel = t => { const n = String(t || '').replace(/\D/g, '').replace(/^00/, ''); return n.length === 9 ? '237' + n : n.length >= 11 ? n : ''; };
+  /* Tous les articles prêts et facture ni livrée ni annulée. */
+  const pret = c => !['Livré', 'Annulée'].includes(c.statut) && liste(c.articles).length > 0 && liste(c.articles).every(a => a.pret);
   const somme = (l, f) => l.reduce((s, x) => s + Number(f(x) || 0), 0);
   const groupes = (l, cle, val) => l.reduce((o, x) => { const k = cle(x); o[k] = (o[k] || 0) + Number(val(x) || 0); return o; }, {});
 
@@ -40,6 +44,6 @@
   const prochainNumero = orders => liste(orders).reduce((m, c) => Math.max(m, Number(c.id) || 0), 1000) + 1;
   const moisPrecedent = m => { const [a, n] = m.split('-').map(Number); return n === 1 ? `${a - 1}-12` : `${a}-${pad(n - 1)}`; };
 
-  const api = { jour, liste, paiements, paye, reste, bilan, impayes, premierVersement, ancienne, dateDepot, prochainNumero, moisPrecedent };
+  const api = { jour, liste, paiements, paye, reste, bilan, impayes, premierVersement, numeroTel, pret, ancienne, dateDepot, prochainNumero, moisPrecedent };
   if (typeof module !== 'undefined') module.exports = api; else root.SC = api;
 })(this);
